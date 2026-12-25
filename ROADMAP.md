@@ -98,12 +98,12 @@ OwlDeck/
 
 - [x] Instalar Rust (toolchain MSVC), Microsoft C++ Build Tools y PlatformIO.
 - [x] Crear el proyecto Tauri 2 + React + TypeScript, con lint, formato y tests.
-- [ ] CI que compile en Windows y Ubuntu 24.04 LTS desde el primer día.
+- [x] CI que compile en Windows y Ubuntu 24.04 LTS desde el primer día.
 - [ ] Preparar una máquina virtual con Ubuntu LTS: la CI compila, pero no prueba teclado, bandeja ni puerto serie.
 - [x] Elegir licencia: GPL-3.0-or-later.
 - [ ] **Prueba 0, montaje:** comprobar los pines nuevos en la protoboard: arranque, flasheo, lectura de los 4 botones y cámara funcionando a la vez.
 - [ ] **Prueba 1, vídeo:** enviar JPEG QVGA por serie y medir fps y pérdidas.
-- [ ] **Prueba 2, gestos:** ejecutar MediaPipe en WebView2 y WebKitGTK, también con la ventana oculta en la bandeja.
+- [ ] **Prueba 2, gestos:** ejecutar MediaPipe en WebView2 y WebKitGTK, también con la ventana oculta en la bandeja. En curso: [resultados](docs/prueba-2-gestos.md).
 - [ ] **Prueba 3, teclado:** simular F13-F24, multimedia y texto con `ñ` y tildes en Windows y en Ubuntu LTS con GNOME sobre Wayland.
 
 **Hecho cuando:** la app vacía abre en ambos sistemas y cada prueba tiene una conclusión escrita en `docs/`.

@@ -7,6 +7,11 @@ export default defineConfig({
   server: {
     port: 1420, // el mismo que devUrl en tauri.conf.json
     strictPort: true,
+    // MediaPipe envía métricas de uso a Google y no permite desactivarlo. Al limitar las conexiones,
+    // el navegador las bloquea. En la app compilada lo hace la CSP de tauri.conf.json.
+    headers: {
+      "Content-Security-Policy": "connect-src 'self' ws://localhost:1420 ipc: http://ipc.localhost",
+    },
     watch: { ignored: ["**/src-tauri/**", "**/firmware/**"] },
   },
   test: {

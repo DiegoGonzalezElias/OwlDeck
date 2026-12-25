@@ -1,6 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { t } from "./i18n";
+
+// Prueba 2 (temporal). Aparte, para no cargar MediaPipe al abrir la app.
+const GestureSpike = lazy(() => import("./spikes/GestureSpike"));
 
 /** Debe coincidir con AppInfo en src-tauri/src/lib.rs */
 interface AppInfo {
@@ -11,6 +14,7 @@ interface AppInfo {
 export default function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [failed, setFailed] = useState(false);
+  const [spike, setSpike] = useState(false);
 
   useEffect(() => {
     invoke<AppInfo>("app_info")
@@ -21,6 +25,14 @@ export default function App() {
       });
   }, []);
 
+  if (spike) {
+    return (
+      <Suspense fallback={<main>{t.connecting}</main>}>
+        <GestureSpike onBack={() => setSpike(false)} />
+      </Suspense>
+    );
+  }
+
   return (
     <main>
       <h1>OwlDeck</h1>
@@ -30,6 +42,9 @@ export default function App() {
         <>
           <p className="status">{t.noDevice}</p>
           <p className="muted">{t.noDeviceHint}</p>
+          <button className="spike-open" onClick={() => setSpike(true)}>
+            {t.gestureSpike}
+          </button>
           <footer className="muted">
             {t.version} {info.version}
           </footer>
