@@ -1,0 +1,28 @@
+[package]
+name = "owldeck"
+version = "0.1.0"
+description = "Stream Deck propio con ESP32"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/DiegoGonzalezElias/OwlDeck"
+edition = "2024"
+
+[lib]
+# Nombre distinto al del binario: en Windows chocarían (rust-lang/cargo#8519)
+name = "owldeck_lib"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
