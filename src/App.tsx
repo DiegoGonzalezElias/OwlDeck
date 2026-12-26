@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { appState, on, type AppState, type DeviceStatus } from "./api";
+import { appState, on, type AppState, type DeviceStatus, type Live } from "./api";
 import { ControlEditor } from "./components/ControlEditor";
 import { DeckView } from "./components/DeckView";
+import { ProfileBar } from "./components/ProfileBar";
 import { SettingsView } from "./components/SettingsView";
-import { EMPTY_CONTROL, findPage, updateControl } from "./config";
+import { EMPTY_CONTROL, findPage, findProfile, updateControl } from "./config";
+import { DeckContext } from "./DeckContext";
 import { t } from "./i18n";
 import { useConfig } from "./useConfig";
 import { useDevice } from "./useDevice";
@@ -37,10 +39,16 @@ function Main({ initial }: { initial: AppState }) {
   const [notice, setNotice] = useState(initial.warning);
   const showError = useCallback((error: unknown) => setNotice(String(error)), []);
   const { status, pressed, wheel } = useDevice(initial.status);
-  const { config, update, position, move } = useConfig(initial.config, initial.position, showError);
+  const [live, setLive] = useState(initial.live);
+  const { config, update, move } = useConfig(initial.config, showError);
+  const { position } = live;
 
   useEffect(() => {
-    const offs = [on<string>("action-error", setNotice), on<string>("device-error", setNotice)];
+    const offs = [
+      on<Live>("live", setLive),
+      on<string>("action-error", setNotice),
+      on<string>("device-error", setNotice),
+    ];
     return () => offs.forEach((off) => off());
   }, []);
 
@@ -53,86 +61,99 @@ function Main({ initial }: { initial: AppState }) {
     return kind === "wheel" ? t.deck.wheel : `${t.deck.button} ${Number(index) + 1}`;
   };
 
+  const context = {
+    profiles: config.profiles,
+    profile: findProfile(config, position),
+    obs: live.external.obs,
+  };
+
   return (
-    <div className="layout">
-      <header>
-        <h1>🦉 OwlDeck</h1>
-        <nav>
-          {(Object.keys(t.nav) as View[]).map((name) => (
-            <button
-              type="button"
-              key={name}
-              aria-current={view === name}
-              onClick={() => setView(name)}
-            >
-              {t.nav[name]}
+    <DeckContext value={context}>
+      <div className="layout">
+        <header>
+          <h1>🦉 OwlDeck</h1>
+          <nav>
+            {(Object.keys(t.nav) as View[]).map((name) => (
+              <button
+                type="button"
+                key={name}
+                aria-current={view === name}
+                onClick={() => setView(name)}
+              >
+                {t.nav[name]}
+              </button>
+            ))}
+          </nav>
+          <span className="spacer" />
+          <DevicePill status={status} />
+        </header>
+
+        {notice && (
+          <div className="notice" role="alert">
+            {notice}
+            <button type="button" className="small" onClick={() => setNotice(null)}>
+              {t.close}
             </button>
-          ))}
-        </nav>
-        <span className="spacer" />
-        <DevicePill status={status} />
-      </header>
-
-      {notice && (
-        <div className="notice" role="alert">
-          {notice}
-          <button type="button" className="small" onClick={() => setNotice(null)}>
-            {t.close}
-          </button>
-        </div>
-      )}
-
-      {view === "deck" && (
-        <main className="split">
-          <div>
-            {status.state !== "connected" && <p className="muted">{t.statusHelp[status.state]}</p>}
-            <DeckView
-              buttons={controls.buttons}
-              wheels={controls.wheels}
-              page={page}
-              pressed={pressed}
-              wheel={wheel}
-              selected={selected}
-              onSelect={setSelected}
-            />
           </div>
-          {selected ? (
-            <ControlEditor
-              key={`${page.id}/${selected}`}
-              title={controlName(selected)}
-              isWheel={selected.startsWith("wheel")}
-              control={page.controls[selected] ?? EMPTY_CONTROL}
-              onChange={(control) =>
-                update((config) => updateControl(config, position, selected, control))
-              }
-            />
-          ) : (
-            <p className="muted">{t.deck.choose}</p>
-          )}
-        </main>
-      )}
+        )}
 
-      {view === "settings" && (
-        <main>
-          <SettingsView
-            config={config}
-            profile={position.profile}
-            autostart={initial.autostart}
-            onSettings={(settings) => update((config) => ({ ...config, settings }))}
-            onImport={(profile) => {
-              update((config) => ({ ...config, profiles: [...config.profiles, profile] }));
-              void move({ profile: profile.id, page: profile.pages[0].id });
-              setView("deck");
-            }}
-            onNotice={setNotice}
-          />
-          <footer className="muted">
-            {t.version} {initial.version}
-            {initial.simulator && ` · ${t.simulated}`}
-          </footer>
-        </main>
-      )}
-    </div>
+        {view === "deck" && (
+          <main className="split">
+            <div>
+              {status.state !== "connected" && (
+                <p className="muted">{t.statusHelp[status.state]}</p>
+              )}
+              <ProfileBar config={config} position={position} onUpdate={update} onMove={move} />
+              <DeckView
+                buttons={controls.buttons}
+                wheels={controls.wheels}
+                page={page}
+                leds={live.leds}
+                pressed={pressed}
+                wheel={wheel}
+                selected={selected}
+                onSelect={setSelected}
+              />
+            </div>
+            {selected ? (
+              <ControlEditor
+                key={`${page.id}/${selected}`}
+                title={controlName(selected)}
+                isWheel={selected.startsWith("wheel")}
+                control={page.controls[selected] ?? EMPTY_CONTROL}
+                onChange={(control) =>
+                  update((config) => updateControl(config, position, selected, control))
+                }
+              />
+            ) : (
+              <p className="muted">{t.deck.choose}</p>
+            )}
+          </main>
+        )}
+
+        {view === "settings" && (
+          <main>
+            <SettingsView
+              config={config}
+              profile={position.profile}
+              autostart={initial.autostart}
+              hasObsPassword={initial.hasObsPassword}
+              onSettings={(settings) => update((config) => ({ ...config, settings }))}
+              onImport={(profile) => {
+                update((config) => ({ ...config, profiles: [...config.profiles, profile] }));
+                void move({ profile: profile.id, page: profile.pages[0].id });
+                setView("deck");
+              }}
+              onNotice={setNotice}
+            />
+            <footer className="muted">
+              {t.version} {initial.version}
+              {initial.simulator && ` · ${t.simulated}`}
+            </footer>
+          </main>
+        )}
+      </div>
+    </DeckContext>
   );
 }
 

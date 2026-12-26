@@ -1,4 +1,4 @@
-import type { Action } from "./config";
+import type { Action, Profile } from "./config";
 import { t } from "./i18n";
 
 const KEY_NAMES: Record<string, string> = {
@@ -16,7 +16,7 @@ export const keysText = (keys: string[]) =>
   keys.map((key) => KEY_NAMES[key] ?? (key.length === 1 ? key.toUpperCase() : key)).join(" + ");
 
 /** Resumen de una acción en una línea. */
-export function describe(action: Action): string {
+export function describe(action: Action, profiles: Profile[] = []): string {
   const name = t.actions.types[action.type];
   switch (action.type) {
     case "hotkey":
@@ -31,5 +31,24 @@ export function describe(action: Action): string {
       return `${name}: ${action.change > 0 ? "+" : ""}${action.change}`;
     case "delay":
       return `${name}: ${action.ms} ms`;
+    case "page": {
+      const page = profiles.flatMap(({ pages }) => pages).find(({ id }) => id === action.id);
+      return `${name}: ${page?.name ?? "?"}`;
+    }
+    case "profile":
+      return `${name}: ${profiles.find(({ id }) => id === action.id)?.name ?? "?"}`;
+    case "back":
+    case "toggleMicrophone":
+      return name;
+    case "obs": {
+      const { request } = action;
+      const detail =
+        request.command === "scene"
+          ? request.name
+          : request.command === "toggleMute"
+            ? request.input
+            : "";
+      return `OBS · ${t.obs.commands[request.command]}${detail && `: ${detail}`}`;
+    }
   }
 }

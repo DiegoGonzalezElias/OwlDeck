@@ -9,9 +9,28 @@ export interface AppState {
   simulator: boolean;
   status: DeviceStatus;
   config: Config;
-  position: Position;
+  live: Live;
+  hasObsPassword: boolean;
   warning: string | null;
   autostart: boolean;
+}
+
+/** Lo que cambia mientras se usa el deck. Llega con el evento `live`. */
+export interface Live {
+  position: Position;
+  /** Vacío sin placa. */
+  leds: boolean[];
+  external: { microphoneMuted: boolean | null; obs: ObsState };
+}
+
+export interface ObsState {
+  connection: "off" | "connecting" | "connected" | "wrongPassword";
+  scene: string;
+  scenes: string[];
+  inputs: string[];
+  muted: string[];
+  recording: boolean;
+  streaming: boolean;
 }
 
 export interface Hello {
@@ -42,6 +61,8 @@ export const appState = () => invoke<AppState>("app_state");
 export const saveConfig = (config: Config) => invoke<void>("save_config", { config });
 export const goTo = (position: Position) => invoke<void>("go_to", { ...position });
 export const runActions = (actions: Action[]) => invoke<void>("run_actions", { actions });
+export const setObsPassword = (password: string) => invoke<void>("set_obs_password", { password });
+export const recentApps = () => invoke<string[]>("recent_apps");
 export const setAutostart = (enabled: boolean) => invoke<void>("set_autostart", { enabled });
 export const exportProfile = (id: string) => invoke<boolean>("export_profile", { id });
 export const readProfile = () => invoke<ImportedProfile | null>("read_profile");

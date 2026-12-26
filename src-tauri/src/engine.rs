@@ -12,6 +12,7 @@ use serde::Serialize;
 use crate::{
     actions::Action,
     config::{Config, Control, Led, Page, Profile, Wheel},
+    obs,
     protocol::{Input, WHEEL_MAX},
 };
 
@@ -30,6 +31,14 @@ pub enum Effect {
     SetVolume(f32),
     /// Ha cambiado el perfil o la página.
     Moved,
+    Warn(String),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Destination {
+    Page(String),
+    Back,
+    Profile(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -37,6 +46,15 @@ pub enum Effect {
 pub struct Position {
     pub profile: String,
     pub page: String,
+}
+
+/// Estado real de lo que controla el deck.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct External {
+    /// `None` si no hay micrófono.
+    pub microphone_muted: Option<bool>,
+    pub obs: obs::State,
 }
 
 enum Phase {
@@ -57,6 +75,11 @@ struct Pressing {
 pub struct Core {
     config: Config,
     position: Position,
+    /// Páginas por las que se ha pasado, para volver.
+    history: Vec<String>,
+    /// Perfil elegido a mano, al que se vuelve al salir de una aplicación con perfil propio.
+    manual_profile: String,
+    external: External,
     pressing: HashMap<String, Pressing>,
     buttons: Vec<bool>,
     /// Lo último enviado a la placa; `None` si no se sabe.
@@ -72,6 +95,9 @@ impl Core {
                 page: String::new(),
             },
             config,
+            history: vec![],
+            manual_profile: String::new(),
+            external: External::default(),
             pressing: HashMap::new(),
             buttons: vec![],
             leds: vec![],
@@ -79,6 +105,7 @@ impl Core {
         };
         core.position.profile = profile.unwrap_or_default().into();
         core.fix_position();
+        core.manual_profile = core.position.profile.clone();
         core
     }
 
@@ -106,16 +133,89 @@ impl Core {
         effects
     }
 
+    pub fn external(&self) -> &External {
+        &self.external
+    }
+
+    /// Estado de los LEDs; vacío sin placa.
+    pub fn leds(&self) -> Vec<bool> {
+        self.leds.iter().map(|led| *led == Some(true)).collect()
+    }
+
+    /// Último perfil elegido a mano: el que se recuerda al cerrar.
+    pub fn manual_profile(&self) -> &str {
+        &self.manual_profile
+    }
+
+    pub fn set_external(&mut self, change: impl FnOnce(&mut External)) -> Vec<Effect> {
+        change(&mut self.external);
+        self.refresh_leds()
+    }
+
+    pub fn navigate(&mut self, destination: Destination) -> Vec<Effect> {
+        match destination {
+            Destination::Page(id) => {
+                if !self.profile().pages.iter().any(|page| page.id == id) {
+                    return vec![Effect::Warn("Esa página ya no existe".into())];
+                }
+                if id != self.position.page {
+                    self.history.push(self.position.page.clone());
+                }
+                self.show(&self.position.profile.clone(), &id)
+            }
+            Destination::Back => {
+                // Sin historial, a la primera página
+                let page = self.history.pop().unwrap_or_default();
+                self.show(&self.position.profile.clone(), &page)
+            }
+            Destination::Profile(id) => {
+                if !self.config.profiles.iter().any(|profile| profile.id == id) {
+                    return vec![Effect::Warn("Ese perfil ya no existe".into())];
+                }
+                self.go_to(&id, "")
+            }
+        }
+    }
+
+    /// Elección a mano, desde la ventana o con una acción.
     pub fn go_to(&mut self, profile: &str, page: &str) -> Vec<Effect> {
+        self.history.clear();
+        let effects = self.show(profile, page);
+        self.manual_profile = self.position.profile.clone();
+        effects
+    }
+
+    /// Ha cambiado la aplicación en primer plano.
+    pub fn app_changed(&mut self, app: &str) -> Vec<Effect> {
+        let wanted = self
+            .config
+            .profiles
+            .iter()
+            .find(|profile| {
+                profile
+                    .apps
+                    .iter()
+                    .any(|name| name.eq_ignore_ascii_case(app))
+            })
+            .map_or(&self.manual_profile, |profile| &profile.id)
+            .clone();
+        if wanted == self.position.profile {
+            return vec![];
+        }
+        self.history.clear();
+        self.show(&wanted, "")
+    }
+
+    fn show(&mut self, profile: &str, page: &str) -> Vec<Effect> {
         let next = Position {
             profile: profile.into(),
             page: page.into(),
         };
-        if next == self.position {
+        let before = std::mem::replace(&mut self.position, next);
+        self.fix_position();
+        if self.position == before {
             return vec![];
         }
-        self.position = next;
-        self.fix_position();
         let mut effects = self.refresh_leds();
         effects.push(Effect::Moved);
         effects
@@ -271,6 +371,11 @@ impl Core {
                 Led::Pressed => pressed,
                 Led::On => true,
                 Led::Off => false,
+                Led::MicrophoneMuted => self.external.microphone_muted == Some(true),
+                Led::ObsScene { name } => !name.is_empty() && self.external.obs.scene == name,
+                Led::ObsRecording => self.external.obs.recording,
+                Led::ObsStreaming => self.external.obs.streaming,
+                Led::ObsMuted { input } => self.external.obs.muted.contains(&input),
             };
             if self.leds[index].replace(on) != Some(on) {
                 effects.push(Effect::SetLed {
@@ -462,6 +567,87 @@ mod tests {
         assert_eq!(core.input(button(true), t), [led(0, true)]);
         assert_eq!(core.input(button(true), t), []);
         assert_eq!(core.input(button(false), t), [led(0, false)]);
+    }
+
+    /// Dos perfiles; el primero, con tres páginas; el segundo, para `juego.exe`.
+    fn big_config() -> Config {
+        let mut config = Config::default();
+        for id in ["b", "c"] {
+            let mut page = config.profiles[0].pages[0].clone();
+            page.id = id.into();
+            config.profiles[0].pages.push(page);
+        }
+        let mut game = Config::default().profiles.remove(0);
+        game.id = "juego".into();
+        game.pages[0].id = "juego-1".into();
+        game.apps = vec!["Juego.exe".into()];
+        config.profiles.push(game);
+        config.validate().unwrap();
+        config
+    }
+
+    #[test]
+    fn las_carpetas_vuelven_por_donde_se_entro() {
+        let mut core = Core::new(big_config(), None);
+        let page = |id: &str| Destination::Page(id.into());
+        core.navigate(page("b"));
+        core.navigate(page("c"));
+        assert_eq!(core.navigate(page("c")), []); // repetir no llena el historial
+        core.navigate(Destination::Back);
+        assert_eq!(core.position().page, "b");
+        core.navigate(Destination::Back);
+        assert_eq!(core.position().page, "principal");
+        assert_eq!(core.navigate(Destination::Back), []);
+        assert!(matches!(
+            core.navigate(page("juego-1"))[..],
+            [Effect::Warn(_)]
+        ));
+    }
+
+    #[test]
+    fn el_perfil_sigue_a_la_aplicacion_y_luego_vuelve() {
+        let mut core = Core::new(big_config(), None);
+        assert_eq!(core.app_changed("juego.exe"), [Effect::Moved]);
+        assert_eq!(core.position().profile, "juego");
+        assert_eq!(core.manual_profile(), "general");
+        assert_eq!(core.app_changed("otra.exe"), [Effect::Moved]);
+        assert_eq!(core.position().profile, "general");
+        // Cambiar entre aplicaciones sin perfil no mueve la página
+        core.navigate(Destination::Page("b".into()));
+        assert_eq!(core.app_changed("tercera.exe"), []);
+        assert_eq!(core.position().page, "b");
+    }
+
+    #[test]
+    fn los_leds_reflejan_el_estado_real() {
+        let mut config = Config::default();
+        let led = |led| Control {
+            led,
+            ..Default::default()
+        };
+        config.profiles[0].pages[0].controls = [
+            ("button:0".to_string(), led(Led::MicrophoneMuted)),
+            (
+                "button:1".to_string(),
+                led(Led::ObsScene {
+                    name: "Juego".into(),
+                }),
+            ),
+        ]
+        .into();
+        let mut core = Core::new(config, None);
+        core.connected(2, 2);
+        core.set_external(|external| external.microphone_muted = Some(true));
+        core.set_external(|external| external.obs.scene = "Juego".into());
+        assert_eq!(core.leds(), [true, true]);
+        let effects = core.set_external(|external| external.obs.scene = "Pausa".into());
+        assert_eq!(
+            effects,
+            [Effect::SetLed {
+                index: 1,
+                on: false
+            }]
+        );
     }
 
     #[test]

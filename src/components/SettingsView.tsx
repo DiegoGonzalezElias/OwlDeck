@@ -3,11 +3,13 @@ import { exportProfile, readProfile, setAutostart, type ImportedProfile } from "
 import { allActions, withNewIds, type Config, type Profile, type Settings } from "../config";
 import { describe } from "../describe";
 import { t } from "../i18n";
+import { ObsSettingsForm } from "./ObsSettings";
 
 export function SettingsView({
   config,
   profile,
   autostart,
+  hasObsPassword,
   onSettings,
   onImport,
   onNotice,
@@ -15,6 +17,7 @@ export function SettingsView({
   config: Config;
   profile: string;
   autostart: boolean;
+  hasObsPassword: boolean;
   onSettings: (settings: Settings) => void;
   onImport: (profile: Profile) => void;
   onNotice: (text: string) => void;
@@ -47,6 +50,13 @@ export function SettingsView({
         />
         {t.settings.closeToTray}
       </label>
+
+      <ObsSettingsForm
+        settings={settings.obs}
+        hasPassword={hasObsPassword}
+        onChange={(obs) => onSettings({ ...settings, obs })}
+        onError={onNotice}
+      />
 
       <h2>{t.settings.profiles}</h2>
       <div className="row">
@@ -97,7 +107,7 @@ export function ImportReview({
       <p>{actions.length ? t.import.review : t.import.nothing}</p>
       <ul>
         {actions.map((action, index) => (
-          <li key={index}>{describe(action)}</li>
+          <li key={index}>{describe(action, [profile])}</li>
         ))}
       </ul>
       {skipped.length > 0 && (

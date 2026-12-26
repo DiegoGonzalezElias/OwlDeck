@@ -4,7 +4,12 @@ use std::{process::Command, thread, time::Duration};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{audio, keyboard};
+use crate::{
+    audio,
+    engine::Destination,
+    keyboard,
+    obs::{self, Obs},
+};
 
 const MAX_DELAY_MS: u64 = 60_000;
 
@@ -34,6 +39,25 @@ pub enum Action {
     Delay {
         ms: u64,
     },
+    /// Va a otra página del mismo perfil. Con `Back` se vuelve, como en una carpeta.
+    Page {
+        id: String,
+    },
+    Back,
+    Profile {
+        id: String,
+    },
+    ToggleMicrophone,
+    Obs {
+        request: obs::Command,
+    },
+}
+
+/// Lo que necesitan las acciones que actúan sobre la propia app.
+pub trait Context {
+    fn navigate(&self, destination: Destination);
+    fn microphone(&self, muted: bool);
+    fn obs(&self) -> &Obs;
 }
 
 /// Para probar la app sin tocar el sistema.
@@ -42,11 +66,24 @@ pub fn dry_run() -> bool {
 }
 
 /// Ejecuta una secuencia en orden. Se detiene en el primer error.
-pub fn run(actions: &[Action]) -> Result<(), String> {
-    actions.iter().try_for_each(run_one)
+pub fn run(actions: &[Action], context: &impl Context) -> Result<(), String> {
+    actions
+        .iter()
+        .try_for_each(|action| run_one(action, context))
 }
 
-fn run_one(action: &Action) -> Result<(), String> {
+fn run_one(action: &Action, context: &impl Context) -> Result<(), String> {
+    // Las que solo cambian la app se ejecutan siempre
+    match action {
+        Action::Page { id } => context.navigate(Destination::Page(id.clone())),
+        Action::Back => context.navigate(Destination::Back),
+        Action::Profile { id } => context.navigate(Destination::Profile(id.clone())),
+        _ => return run_external(action, context),
+    }
+    Ok(())
+}
+
+fn run_external(action: &Action, context: &impl Context) -> Result<(), String> {
     if dry_run() {
         println!(
             "ACCION {}",
@@ -64,6 +101,15 @@ fn run_one(action: &Action) -> Result<(), String> {
             thread::sleep(Duration::from_millis((*ms).min(MAX_DELAY_MS)));
             Ok(())
         }
+        Action::ToggleMicrophone => {
+            context.microphone(audio::toggle_microphone()?);
+            Ok(())
+        }
+        Action::Obs { request } => {
+            context.obs().run(request.clone());
+            Ok(())
+        }
+        Action::Page { .. } | Action::Back | Action::Profile { .. } => Ok(()),
     }
 }
 
@@ -99,10 +145,20 @@ fn launch(program: &str, arguments: &str) -> std::io::Result<()> {
 mod tests {
     use super::*;
 
+    struct Nothing;
+
+    impl Context for Nothing {
+        fn navigate(&self, _: Destination) {}
+        fn microphone(&self, _: bool) {}
+        fn obs(&self) -> &Obs {
+            unreachable!()
+        }
+    }
+
     #[test]
     fn formato_json_estable() {
         // Los archivos guardados dependen de estos nombres
-        let json = r#"[{"type":"hotkey","keys":["Control","m"]},{"type":"media","key":"next"},{"type":"open","target":"https://example.com","arguments":""},{"type":"volume","change":-5},{"type":"delay","ms":10}]"#;
+        let json = r#"[{"type":"hotkey","keys":["Control","m"]},{"type":"media","key":"next"},{"type":"open","target":"https://example.com","arguments":""},{"type":"volume","change":-5},{"type":"delay","ms":10},{"type":"back"},{"type":"toggleMicrophone"},{"type":"obs","request":{"command":"scene","name":"Juego"}},{"type":"obs","request":{"command":"toggleRecord"}}]"#;
         let actions: Vec<Action> = serde_json::from_str(json).unwrap();
         assert_eq!(serde_json::to_string(&actions).unwrap(), json);
     }
@@ -112,6 +168,6 @@ mod tests {
         let wrong = Action::Media {
             key: "no existe".into(),
         };
-        assert!(run(&[Action::Delay { ms: 1 }, wrong]).is_err());
+        assert!(run(&[Action::Delay { ms: 1 }, wrong], &Nothing).is_err());
     }
 }

@@ -1,5 +1,6 @@
 import type { Page } from "../config";
 import { describe } from "../describe";
+import { useDeck } from "../DeckContext";
 import { t } from "../i18n";
 
 /** Los controles de la placa, como están en la protoboard. */
@@ -7,6 +8,7 @@ export function DeckView({
   buttons,
   wheels,
   page,
+  leds,
   pressed,
   wheel,
   selected,
@@ -15,17 +17,20 @@ export function DeckView({
   buttons: number;
   wheels: number;
   page: Page;
+  leds: boolean[];
   pressed: ReadonlySet<number>;
   wheel: number | null;
   selected: string | null;
   onSelect: (key: string) => void;
 }) {
+  const { profiles } = useDeck();
   return (
     <div className="deck">
       {Array.from({ length: buttons }, (_, index) => {
         const key = `button:${index}`;
         const control = page.controls[key];
-        const summary = control?.press.map(describe).join(" → ") || t.deck.empty;
+        const summary =
+          control?.press.map((action) => describe(action, profiles)).join(" → ") || t.deck.empty;
         return (
           <button
             type="button"
@@ -36,6 +41,7 @@ export function DeckView({
             onClick={() => onSelect(key)}
           >
             <small>{index + 1}</small>
+            {index < leds.length && <span className={"led" + (leds[index] ? " on" : "")} />}
             <span className="icon">{control?.icon}</span>
             <span>{control?.label || summary}</span>
           </button>

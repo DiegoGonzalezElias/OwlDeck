@@ -135,13 +135,16 @@ Comprobado con la placa: la conexión, el vídeo a 10 fps y una respuesta de men
 
 ### Fase 3 · Funciones de Stream Deck, v0.2 (L)
 
-- [ ] Perfiles, páginas y carpetas. Multiplican los 6 controles disponibles.
-- [ ] Pulsación corta, doble y larga, con acciones distintas.
-- [ ] Multiacciones: secuencias con esperas.
-- [ ] Botones con estado, reflejado en su LED.
-- [ ] OBS mediante obs-websocket: escenas, grabar, emitir y silenciar.
-- [ ] Silenciar el micrófono del sistema y mostrar su estado real.
-- [ ] Cambio automático de perfil según la aplicación activa. En GNOME sobre Wayland puede requerir una extensión.
+- [x] Perfiles, páginas y carpetas. Multiplican los 6 controles disponibles.
+- [x] Pulsación corta, doble y larga, con acciones distintas.
+- [x] Multiacciones: secuencias con esperas.
+- [x] Botones con estado, reflejado en su LED.
+- [x] OBS mediante obs-websocket: escenas, grabar, emitir y silenciar.
+- [x] Silenciar el micrófono del sistema y mostrar su estado real.
+- [x] Cambio automático de perfil según la aplicación activa. En Linux solo con X11: Wayland no deja consultarla.
+
+OBS está probado con un servidor simulado que sigue su protocolo; falta probarlo con OBS de verdad. Todo está
+probado solo en Windows.
 
 **Hecho cuando:** cambiar de escena desde OBS actualiza también el LED del deck.
 

@@ -7,6 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
 use crate::{
@@ -14,7 +15,8 @@ use crate::{
     audio,
     config::{Config, write_atomic},
     device::{Device, Status},
-    engine::{Core, Effect, Position},
+    engine::{Core, Destination, Effect, External, Position},
+    obs::{self, Obs},
     protocol::{HostMessage, Input},
 };
 
@@ -24,13 +26,48 @@ pub enum Message {
     Config(Box<Config>),
     GoTo { profile: String, page: String },
     Run(Vec<Action>),
-    Position(Sender<Position>),
+    Navigate(Destination),
+    ActiveApp(String),
+    Microphone(Option<bool>),
+    Obs(obs::State),
+    Snapshot(Sender<Snapshot>),
+}
+
+/// Lo que cambia mientras se usa el deck. Debe coincidir con `Live` en `src/api.ts`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    position: Position,
+    leds: Vec<bool>,
+    external: External,
+}
+
+/// Acceso de las acciones a la app.
+struct ActionContext {
+    engine: Sender<Message>,
+    obs: Obs,
+}
+
+impl actions::Context for ActionContext {
+    fn navigate(&self, destination: Destination) {
+        let _ = self.engine.send(Message::Navigate(destination));
+    }
+
+    fn microphone(&self, muted: bool) {
+        let _ = self.engine.send(Message::Microphone(Some(muted)));
+    }
+
+    fn obs(&self) -> &Obs {
+        &self.obs
+    }
 }
 
 pub struct Runner {
     pub app: AppHandle,
     pub device: Device,
     pub core: Core,
+    pub obs: Obs,
+    pub engine: Sender<Message>,
     pub messages: Receiver<Message>,
     /// Recuerda el último perfil usado.
     pub state_path: PathBuf,
@@ -52,13 +89,28 @@ impl Runner {
                 .map_or(Duration::from_secs(3600), |at| {
                     at.saturating_duration_since(Instant::now())
                 });
+            let mut changed;
             let effects = match self.messages.recv_timeout(wait) {
-                Ok(message) => self.handle(message),
-                Err(RecvTimeoutError::Timeout) => self.core.tick(Instant::now()),
+                Ok(Message::Snapshot(reply)) => {
+                    let _ = reply.send(self.snapshot());
+                    continue;
+                }
+                Ok(message) => {
+                    changed = matches!(message, Message::Microphone(_) | Message::Obs(_));
+                    self.handle(message)
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    changed = false;
+                    self.core.tick(Instant::now())
+                }
                 Err(RecvTimeoutError::Disconnected) => return,
             };
             for effect in effects {
+                changed |= matches!(effect, Effect::SetLed { .. } | Effect::Moved);
                 self.apply(effect);
+            }
+            if changed {
+                let _ = self.app.emit("live", self.snapshot());
             }
         }
     }
@@ -73,10 +125,21 @@ impl Runner {
             Message::Config(config) => self.core.set_config(*config),
             Message::GoTo { profile, page } => self.core.go_to(&profile, &page),
             Message::Run(actions) => vec![Effect::Run(actions)],
-            Message::Position(reply) => {
-                let _ = reply.send(self.core.position().clone());
-                vec![]
-            }
+            Message::Navigate(destination) => self.core.navigate(destination),
+            Message::ActiveApp(app) => self.core.app_changed(&app),
+            Message::Microphone(muted) => self
+                .core
+                .set_external(|external| external.microphone_muted = muted),
+            Message::Obs(state) => self.core.set_external(|external| external.obs = state),
+            Message::Snapshot(_) => vec![],
+        }
+    }
+
+    fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            position: self.core.position().clone(),
+            leds: self.core.leds(),
+            external: self.core.external().clone(),
         }
     }
 
@@ -87,17 +150,20 @@ impl Runner {
             Effect::Run(list) => {
                 // En su hilo: una secuencia con esperas no debe parar el deck
                 let app = self.app.clone();
+                let context = ActionContext {
+                    engine: self.engine.clone(),
+                    obs: self.obs.clone(),
+                };
                 thread::spawn(move || {
-                    if let Err(error) = actions::run(&list) {
+                    if let Err(error) = actions::run(&list, &context) {
                         let _ = app.emit("action-error", error);
                     }
                 });
             }
             Effect::Moved => {
-                let position = self.core.position();
-                let _ = self.app.emit("position", position);
-                self.report(write_atomic(&self.state_path, &position.profile));
+                self.report(write_atomic(&self.state_path, self.core.manual_profile()));
             }
+            Effect::Warn(text) => self.report(Err(text)),
         }
     }
 

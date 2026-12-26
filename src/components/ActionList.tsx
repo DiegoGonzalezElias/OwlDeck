@@ -1,7 +1,9 @@
 import { chooseFile } from "../api";
-import { newAction, type Action, type MediaKey } from "../config";
+import { newAction, newObsCommand, type Action, type MediaKey, type ObsCommand } from "../config";
+import { useDeck } from "../DeckContext";
 import { t } from "../i18n";
 import { HotkeyInput } from "./HotkeyInput";
+import { SuggestInput } from "./SuggestInput";
 
 /** Lista de acciones que se ejecutan en orden. */
 export function ActionList({
@@ -66,6 +68,7 @@ function ActionFields({
   action: Action;
   onChange: (action: Action) => void;
 }) {
+  const { profiles, profile, obs } = useDeck();
   switch (action.type) {
     case "hotkey":
       return <HotkeyInput keys={action.keys} onChange={(keys) => onChange({ ...action, keys })} />;
@@ -148,6 +151,63 @@ function ActionFields({
           {t.actions.milliseconds}
         </label>
       );
+    case "page":
+    case "profile": {
+      const isPage = action.type === "page";
+      const placeholder = isPage ? t.actions.choosePage : t.actions.chooseProfile;
+      return (
+        <select
+          aria-label={placeholder}
+          value={action.id}
+          onChange={(event) => onChange({ ...action, id: event.target.value })}
+        >
+          <option value="">{placeholder}</option>
+          {(isPage ? profile.pages : profiles).map(({ id, name }) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+      );
+    }
+    case "back":
+    case "toggleMicrophone":
+      return null;
+    case "obs": {
+      const { request } = action;
+      const set = (request: ObsCommand) => onChange({ ...action, request });
+      return (
+        <>
+          <select
+            aria-label={t.actions.types.obs}
+            value={request.command}
+            onChange={(event) => set(newObsCommand(event.target.value as ObsCommand["command"]))}
+          >
+            {Object.entries(t.obs.commands).map(([command, name]) => (
+              <option key={command} value={command}>
+                {name}
+              </option>
+            ))}
+          </select>
+          {request.command === "scene" && (
+            <SuggestInput
+              label={t.obs.scene}
+              options={obs.scenes}
+              value={request.name}
+              onChange={(name) => set({ ...request, name })}
+            />
+          )}
+          {request.command === "toggleMute" && (
+            <SuggestInput
+              label={t.obs.input}
+              options={obs.inputs}
+              value={request.input}
+              onChange={(input) => set({ ...request, input })}
+            />
+          )}
+        </>
+      );
+    }
   }
 }
 

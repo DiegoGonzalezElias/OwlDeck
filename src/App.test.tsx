@@ -2,7 +2,7 @@ import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import type { AppState, DeviceStatus } from "./api";
+import type { AppState, DeviceStatus, Live } from "./api";
 import App from "./App";
 import { EMPTY_CONTROL, type Config } from "./config";
 import { t } from "./i18n";
@@ -15,11 +15,12 @@ const CONNECTED: DeviceStatus = {
 
 const CONFIG: Config = {
   version: 1,
-  settings: { closeToTray: true },
+  settings: { closeToTray: true, obs: { enabled: false, host: "localhost", port: 4455 } },
   profiles: [
     {
       id: "general",
       name: "General",
+      apps: [],
       pages: [
         {
           id: "principal",
@@ -37,6 +38,23 @@ const CONFIG: Config = {
   ],
 };
 
+const LIVE: Live = {
+  position: { profile: "general", page: "principal" },
+  leds: [false, false, false, false],
+  external: {
+    microphoneMuted: false,
+    obs: {
+      connection: "connected",
+      scene: "Juego",
+      scenes: ["Juego", "Pausa"],
+      inputs: ["Micro"],
+      muted: [],
+      recording: false,
+      streaming: false,
+    },
+  },
+};
+
 function mockCore(changes: Partial<AppState> = {}, answers: Record<string, unknown> = {}) {
   const calls: { command: string; args: any }[] = []; // eslint-disable-line @typescript-eslint/no-explicit-any
   const state: AppState = {
@@ -44,7 +62,8 @@ function mockCore(changes: Partial<AppState> = {}, answers: Record<string, unkno
     simulator: false,
     status: CONNECTED,
     config: CONFIG,
-    position: { profile: "general", page: "principal" },
+    live: LIVE,
+    hasObsPassword: false,
     warning: null,
     autostart: false,
     ...changes,
@@ -132,6 +151,27 @@ test("importar enseña lo que hace el perfil antes de añadirlo", async () => {
   await waitFor(() => expect(calls.some((c) => c.command === "go_to")).toBe(true));
   expect(saved()?.profiles.map(({ name }) => name)).toEqual(["General", "Ajeno"]);
   expect(saved()?.profiles[1].id).not.toBe("general");
+});
+
+test("una página nueva se guarda y se abre, y sigue lo que haga la placa", async () => {
+  const { calls, saved } = mockCore();
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: t.profiles.addPage }));
+  await waitFor(() => expect(calls.some((c) => c.command === "go_to")).toBe(true));
+  const page = saved()!.profiles[0].pages[1];
+  expect(calls.find((c) => c.command === "go_to")?.args.page).toBe(page.id);
+  // La posición la decide Rust: puede cambiar desde un botón físico
+  await act(() => emit("live", { ...LIVE, position: { profile: "general", page: page.id } }));
+  expect(screen.queryByText("Play")).toBeNull();
+  expect(screen.getByRole("button", { name: page.name }).getAttribute("aria-pressed")).toBe("true");
+});
+
+test("el LED de la pantalla sigue al de la placa", async () => {
+  mockCore();
+  render(<App />);
+  const key = await screen.findByRole("button", { name: /Play/ });
+  await act(() => emit("live", { ...LIVE, leds: [true, false, false, false] }));
+  expect(key.querySelector(".led.on")).toBeTruthy();
 });
 
 test("muestra los errores de las acciones", async () => {

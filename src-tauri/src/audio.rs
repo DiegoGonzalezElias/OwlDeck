@@ -1,42 +1,56 @@
-//! Volumen del sistema.
+//! Volumen del sistema y silencio del micrófono.
 
 #[cfg(windows)]
 mod system {
     use windows::Win32::{
         Media::Audio::{
-            Endpoints::IAudioEndpointVolume, IMMDeviceEnumerator, MMDeviceEnumerator, eConsole,
-            eRender,
+            EDataFlow, Endpoints::IAudioEndpointVolume, IMMDeviceEnumerator, MMDeviceEnumerator,
+            eCapture, eConsole, eRender,
         },
         System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx},
     };
 
-    fn output() -> windows::core::Result<IAudioEndpointVolume> {
+    fn with_device<T>(
+        flow: EDataFlow,
+        action: impl FnOnce(&IAudioEndpointVolume) -> windows::core::Result<T>,
+    ) -> Result<T, String> {
         // SAFETY: COM se inicia en este hilo antes de usarlo. Repetirlo no hace nada, y se queda
         // iniciado mientras viva el hilo.
-        unsafe {
+        let device = unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-            let devices: IMMDeviceEnumerator =
-                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-            devices
-                .GetDefaultAudioEndpoint(eRender, eConsole)?
-                .Activate(CLSCTX_ALL, None)
-        }
+            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
+                .and_then(|devices: IMMDeviceEnumerator| {
+                    devices.GetDefaultAudioEndpoint(flow, eConsole)
+                })
+                .and_then(|device| device.Activate(CLSCTX_ALL, None))
+        };
+        device
+            .and_then(|device| action(&device))
+            .map_err(|error| error.message())
     }
 
+    // SAFETY, en todas: interfaz COM válida, recién obtenida; el contexto nulo está permitido.
+
     pub fn volume() -> Result<f32, String> {
-        // SAFETY: interfaz COM válida, recién obtenida.
-        output()
-            .and_then(|device| unsafe { device.GetMasterVolumeLevelScalar() })
-            .map_err(|error| error.message())
+        with_device(eRender, |device| unsafe {
+            device.GetMasterVolumeLevelScalar()
+        })
     }
 
     pub fn set_volume(volume: f32) -> Result<(), String> {
-        // SAFETY: interfaz COM válida; el contexto nulo está permitido.
-        output()
-            .and_then(|device| unsafe {
-                device.SetMasterVolumeLevelScalar(volume, std::ptr::null())
-            })
-            .map_err(|error| error.message())
+        with_device(eRender, |device| unsafe {
+            device.SetMasterVolumeLevelScalar(volume, std::ptr::null())
+        })
+    }
+
+    pub fn microphone_muted() -> Result<bool, String> {
+        with_device(eCapture, |device| unsafe { device.GetMute() }).map(|muted| muted.as_bool())
+    }
+
+    pub fn mute_microphone(muted: bool) -> Result<(), String> {
+        with_device(eCapture, |device| unsafe {
+            device.SetMute(muted, std::ptr::null())
+        })
     }
 }
 
@@ -45,6 +59,7 @@ mod system {
     use std::process::Command;
 
     const OUTPUT: &str = "@DEFAULT_AUDIO_SINK@";
+    const MICROPHONE: &str = "@DEFAULT_AUDIO_SOURCE@";
 
     /// `wpctl` viene con WirePlumber, el gestor de sonido de Ubuntu desde la 22.10.
     fn wpctl(arguments: &[&str]) -> Result<String, String> {
@@ -69,6 +84,14 @@ mod system {
     pub fn set_volume(volume: f32) -> Result<(), String> {
         wpctl(&["set-volume", OUTPUT, &format!("{volume:.3}")]).map(drop)
     }
+
+    pub fn microphone_muted() -> Result<bool, String> {
+        wpctl(&["get-volume", MICROPHONE]).map(|text| text.contains("MUTED"))
+    }
+
+    pub fn mute_microphone(muted: bool) -> Result<(), String> {
+        wpctl(&["set-mute", MICROPHONE, if muted { "1" } else { "0" }]).map(drop)
+    }
 }
 
 pub fn set_volume(volume: f32) -> Result<(), String> {
@@ -84,4 +107,19 @@ pub fn change_volume(percent: i32) -> Result<(), String> {
     let volume =
         system::volume().map_err(|error| format!("No se pudo leer el volumen: {error}"))?;
     set_volume(volume + percent as f32 / 100.0)
+}
+
+/// `None` si no hay micrófono.
+pub fn microphone_muted() -> Option<bool> {
+    system::microphone_muted().ok()
+}
+
+/// Devuelve cómo ha quedado.
+pub fn toggle_microphone() -> Result<bool, String> {
+    let toggle = || {
+        let muted = !system::microphone_muted()?;
+        system::mute_microphone(muted)?;
+        Ok(muted)
+    };
+    toggle().map_err(|error: String| format!("No se pudo silenciar el micrófono: {error}"))
 }

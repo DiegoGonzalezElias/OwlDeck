@@ -6,12 +6,31 @@ export type Action =
   | { type: "text"; text: string }
   | { type: "open"; target: string; arguments: string }
   | { type: "volume"; change: number }
-  | { type: "delay"; ms: number };
+  | { type: "delay"; ms: number }
+  | { type: "page"; id: string }
+  | { type: "back" }
+  | { type: "profile"; id: string }
+  | { type: "toggleMicrophone" }
+  | { type: "obs"; request: ObsCommand };
+
+export type ObsCommand =
+  | { command: "scene"; name: string }
+  | { command: "toggleRecord" }
+  | { command: "toggleStream" }
+  | { command: "toggleMute"; input: string };
 
 export type MediaKey =
   "playPause" | "next" | "previous" | "stop" | "mute" | "volumeUp" | "volumeDown";
 
-export type Led = { type: "pressed" } | { type: "on" } | { type: "off" };
+export type Led =
+  | { type: "pressed" }
+  | { type: "on" }
+  | { type: "off" }
+  | { type: "microphoneMuted" }
+  | { type: "obsScene"; name: string }
+  | { type: "obsRecording" }
+  | { type: "obsStreaming" }
+  | { type: "obsMuted"; input: string };
 
 export type Wheel =
   { type: "none" } | { type: "volume" } | { type: "steps"; up: Action[]; down: Action[] };
@@ -36,10 +55,19 @@ export interface Profile {
   id: string;
   name: string;
   pages: Page[];
+  /** Aplicaciones que activan este perfil. */
+  apps: string[];
+}
+
+export interface ObsSettings {
+  enabled: boolean;
+  host: string;
+  port: number;
 }
 
 export interface Settings {
   closeToTray: boolean;
+  obs: ObsSettings;
 }
 
 export interface Config {
@@ -78,13 +106,44 @@ export function newAction(type: Action["type"]): Action {
       return { type, change: 5 };
     case "delay":
       return { type, ms: 500 };
+    case "page":
+    case "profile":
+      return { type, id: "" };
+    case "back":
+    case "toggleMicrophone":
+      return { type };
+    case "obs":
+      return { type, request: newObsCommand("scene") };
   }
 }
 
+export function newObsCommand(command: ObsCommand["command"]): ObsCommand {
+  if (command === "scene") return { command, name: "" };
+  if (command === "toggleMute") return { command, input: "" };
+  return { command };
+}
+
+export function newLed(type: Led["type"]): Led {
+  if (type === "obsScene") return { type, name: "" };
+  if (type === "obsMuted") return { type, input: "" };
+  return { type };
+}
+
+export const newPage = (name: string): Page => ({ id: crypto.randomUUID(), name, controls: {} });
+
+export const findProfile = (config: Config, position: Position): Profile =>
+  config.profiles.find(({ id }) => id === position.profile) ?? config.profiles[0];
+
 export function findPage(config: Config, position: Position): Page {
-  const profile = config.profiles.find(({ id }) => id === position.profile) ?? config.profiles[0];
+  const profile = findProfile(config, position);
   return profile.pages.find(({ id }) => id === position.page) ?? profile.pages[0];
 }
+
+/** Sustituye un perfil por otro con el mismo identificador. */
+export const updateProfile = (config: Config, profile: Profile): Config => ({
+  ...config,
+  profiles: config.profiles.map((old) => (old.id === profile.id ? profile : old)),
+});
 
 export function updateControl(
   config: Config,
@@ -123,9 +182,36 @@ export function allActions(profile: Profile): Action[] {
 
 /** Copia con identificadores nuevos, para que no choque con los perfiles que ya hay. */
 export function withNewIds(profile: Profile): Profile {
+  const ids = new Map(profile.pages.map((page) => [page.id, crypto.randomUUID() as string]));
+  const remap = (actions: Action[]) =>
+    actions.map((action) =>
+      action.type === "page" ? { ...action, id: ids.get(action.id) ?? "" } : action,
+    );
   return {
     ...profile,
     id: crypto.randomUUID(),
-    pages: profile.pages.map((page) => ({ ...page, id: crypto.randomUUID() })),
+    pages: profile.pages.map((page) => ({
+      ...page,
+      id: ids.get(page.id)!,
+      controls: Object.fromEntries(
+        Object.entries(page.controls).map(([key, control]) => [
+          key,
+          {
+            ...control,
+            press: remap(control.press),
+            double: remap(control.double),
+            long: remap(control.long),
+            wheel:
+              control.wheel.type === "steps"
+                ? {
+                    ...control.wheel,
+                    up: remap(control.wheel.up),
+                    down: remap(control.wheel.down),
+                  }
+                : control.wheel,
+          },
+        ]),
+      ),
+    })),
   };
 }

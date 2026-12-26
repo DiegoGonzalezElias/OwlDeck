@@ -1,10 +1,14 @@
 mod actions;
+mod active_app;
 mod audio;
 mod config;
+mod credentials;
 mod device;
 mod engine;
 mod import;
 mod keyboard;
+mod monitor;
+mod obs;
 mod protocol;
 mod runner;
 mod simulator;
@@ -29,11 +33,14 @@ use tauri_plugin_dialog::DialogExt;
 
 use actions::Action;
 use config::Config;
+use credentials::Credentials;
 use device::{Device, Event, Status};
-use engine::{Core, Position};
+use engine::Core;
 use import::Imported;
+use monitor::Monitor;
+use obs::Obs;
 use protocol::Input;
-use runner::{Message, Runner};
+use runner::{Message, Runner, Snapshot};
 use simulator::Simulator;
 
 /// Argumento con el que arranca junto al sistema: directo a la bandeja.
@@ -42,6 +49,9 @@ const HIDDEN: &str = "--hidden";
 struct Deck {
     device: Device,
     engine: Sender<Message>,
+    obs: Obs,
+    monitor: Monitor,
+    credentials: Credentials,
     config: Mutex<Config>,
     config_path: PathBuf,
     /// Aviso de que la configuración no se pudo leer.
@@ -58,21 +68,23 @@ struct AppState {
     simulator: bool,
     status: Status,
     config: Config,
-    position: Position,
+    live: Snapshot,
+    has_obs_password: bool,
     warning: Option<String>,
     autostart: bool,
 }
 
 #[tauri::command]
 fn app_state(app: AppHandle, core: State<Deck>) -> Result<AppState, String> {
-    let (reply, position) = channel();
-    let _ = core.engine.send(Message::Position(reply));
+    let (reply, live) = channel();
+    let _ = core.engine.send(Message::Snapshot(reply));
     Ok(AppState {
         version: env!("CARGO_PKG_VERSION"),
         simulator: core.device.simulator.is_some(),
         status: core.device.status(),
         config: core.config.lock().unwrap().clone(),
-        position: position.recv().map_err(|error| error.to_string())?,
+        live: live.recv().map_err(|error| error.to_string())?,
+        has_obs_password: !core.credentials.obs_password().is_empty(),
         warning: core.warning.clone(),
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
     })
@@ -83,6 +95,10 @@ fn save_config(core: State<Deck>, config: Config) -> Result<(), String> {
     config.validate()?;
     let mut current = core.config.lock().unwrap();
     config.save(&core.config_path)?;
+    if current.settings.obs != config.settings.obs {
+        core.obs
+            .configure(config.settings.obs.clone(), core.credentials.obs_password());
+    }
     *current = config.clone();
     let _ = core.engine.send(Message::Config(Box::new(config)));
     Ok(())
@@ -91,6 +107,21 @@ fn save_config(core: State<Deck>, config: Config) -> Result<(), String> {
 #[tauri::command]
 fn go_to(core: State<Deck>, profile: String, page: String) {
     let _ = core.engine.send(Message::GoTo { profile, page });
+}
+
+/// La contraseña no se guarda en la configuración, sino en el almacén del sistema.
+#[tauri::command]
+fn set_obs_password(core: State<Deck>, password: String) -> Result<(), String> {
+    core.credentials.set_obs_password(&password)?;
+    let settings = core.config.lock().unwrap().settings.obs.clone();
+    core.obs.configure(settings, password);
+    Ok(())
+}
+
+/// Últimas aplicaciones en primer plano, para elegirlas en un perfil.
+#[tauri::command]
+fn recent_apps(core: State<Deck>) -> Vec<String> {
+    core.monitor.recent_apps()
 }
 
 /// Botón «Probar» del editor.
@@ -248,14 +279,34 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             };
         }
     });
+    let obs = Obs::start({
+        let app = app.clone();
+        let engine = engine.clone();
+        move |event| match event {
+            obs::Event::State(state) => {
+                let _ = engine.send(Message::Obs(state));
+            }
+            obs::Event::Error(error) => {
+                let _ = app.emit("action-error", error);
+            }
+        }
+    });
+    let credentials = Credentials::new();
+    if config.settings.obs.enabled {
+        obs.configure(config.settings.obs.clone(), credentials.obs_password());
+    }
     Runner {
         app: app.clone(),
         device: device.clone(),
+        obs: obs.clone(),
+        engine: engine.clone(),
         core: Core::new(config.clone(), last_profile.as_deref()),
         messages,
         state_path,
     }
     .spawn();
+
+    let monitor = Monitor::start(engine.clone());
 
     let has_tray = create_tray(app)
         .inspect_err(|error| eprintln!("Sin icono en la bandeja: {error}"))
@@ -263,6 +314,9 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(Deck {
         device,
         engine,
+        obs,
+        monitor,
+        credentials,
         config: Mutex::new(config),
         config_path,
         warning,
@@ -303,6 +357,8 @@ pub fn run() {
             save_config,
             go_to,
             run_actions,
+            set_obs_password,
+            recent_apps,
             set_autostart,
             export_profile,
             read_profile,

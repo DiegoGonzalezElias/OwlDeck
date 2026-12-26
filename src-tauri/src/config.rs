@@ -10,7 +10,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::actions::Action;
+use crate::{actions::Action, obs};
 
 pub const VERSION: u32 = 1;
 
@@ -28,12 +28,14 @@ pub struct Config {
 pub struct Settings {
     /// Al cerrar la ventana, seguir en la bandeja.
     pub close_to_tray: bool,
+    pub obs: obs::Settings,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             close_to_tray: true,
+            obs: obs::Settings::default(),
         }
     }
 }
@@ -44,6 +46,9 @@ pub struct Profile {
     pub id: String,
     pub name: String,
     pub pages: Vec<Page>,
+    /// Se activa solo cuando una de estas aplicaciones está en primer plano.
+    #[serde(default)]
+    pub apps: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -77,6 +82,16 @@ pub enum Led {
     Pressed,
     On,
     Off,
+    /// Encendido con el micrófono silenciado.
+    MicrophoneMuted,
+    ObsScene {
+        name: String,
+    },
+    ObsRecording,
+    ObsStreaming,
+    ObsMuted {
+        input: String,
+    },
 }
 
 /// Qué hace la rueda.
@@ -124,6 +139,7 @@ impl Default for Config {
                     name: "Principal".into(),
                     controls,
                 }],
+                apps: vec![],
             }],
             settings: Settings::default(),
         }

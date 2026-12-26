@@ -1,7 +1,9 @@
 import { runActions } from "../api";
-import { EMPTY_CONTROL, type Control, type Led, type Wheel } from "../config";
+import { EMPTY_CONTROL, newLed, type Control, type Led, type Wheel } from "../config";
+import { useDeck } from "../DeckContext";
 import { t } from "../i18n";
 import { ActionList } from "./ActionList";
+import { SuggestInput } from "./SuggestInput";
 
 const ICONS = "🎙️ 🔇 🔊 ⏯️ ⏭️ ⏮️ 🎬 🎥 🔴 📡 💡 🌐 📁 📝 📷 🎮 💬 📧 🔒 🏠 ⭐ 🦉".split(" ");
 const TEST_DELAY = 2000;
@@ -17,7 +19,8 @@ export function ControlEditor({
   control: Control;
   onChange: (control: Control) => void;
 }) {
-  const { wheel } = control;
+  const { wheel, led } = control;
+  const { obs } = useDeck();
   const setWheel = (type: Wheel["type"]) =>
     onChange({ ...control, wheel: type === "steps" ? { type, up: [], down: [] } : { type } });
 
@@ -111,12 +114,23 @@ export function ControlEditor({
               <p className="muted">{t.editor.testHelp}</p>
             </div>
           )}
+          <ActionList
+            title={t.editor.onDouble}
+            actions={control.double}
+            onChange={(double) => onChange({ ...control, double })}
+          />
+          {control.double.length > 0 && <p className="muted">{t.editor.delayed}</p>}
+          <ActionList
+            title={t.editor.onLong}
+            actions={control.long}
+            onChange={(long) => onChange({ ...control, long })}
+          />
           <label>
             {t.editor.led}
             <select
-              value={control.led.type}
+              value={led.type}
               onChange={(event) =>
-                onChange({ ...control, led: { type: event.target.value as Led["type"] } })
+                onChange({ ...control, led: newLed(event.target.value as Led["type"]) })
               }
             >
               {Object.entries(t.led).map(([type, name]) => (
@@ -126,6 +140,22 @@ export function ControlEditor({
               ))}
             </select>
           </label>
+          {led.type === "obsScene" && (
+            <SuggestInput
+              label={t.obs.scene}
+              options={obs.scenes}
+              value={led.name}
+              onChange={(name) => onChange({ ...control, led: { ...led, name } })}
+            />
+          )}
+          {led.type === "obsMuted" && (
+            <SuggestInput
+              label={t.obs.input}
+              options={obs.inputs}
+              value={led.input}
+              onChange={(input) => onChange({ ...control, led: { ...led, input } })}
+            />
+          )}
         </>
       )}
     </section>

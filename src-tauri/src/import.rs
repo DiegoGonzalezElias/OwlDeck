@@ -141,6 +141,7 @@ fn from_lab(keys: Vec<LabKey>) -> Imported {
                 name: "Principal".into(),
                 controls,
             }],
+            apps: vec![],
         },
         skipped,
     }
