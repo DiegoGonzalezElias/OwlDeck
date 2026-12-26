@@ -104,7 +104,7 @@ OwlDeck/
 - [ ] **Prueba 0, montaje:** comprobar los pines nuevos en la protoboard: arranque, flasheo, lectura de los 4 botones y cámara funcionando a la vez.
 - [ ] **Prueba 1, vídeo:** enviar JPEG QVGA por serie y medir fps y pérdidas.
 - [ ] **Prueba 2, gestos:** ejecutar MediaPipe en WebView2 y WebKitGTK, también con la ventana oculta en la bandeja. En curso: [resultados](docs/prueba-2-gestos.md).
-- [ ] **Prueba 3, teclado:** simular F13-F24, multimedia y texto con `ñ` y tildes en Windows y en Ubuntu LTS con GNOME sobre Wayland.
+- [ ] **Prueba 3, teclado:** simular F13-F24, multimedia y texto con `ñ` y tildes en Windows y en Ubuntu LTS con GNOME sobre Wayland. En curso: [resultados](docs/prueba-3-teclado.md).
 
 **Hecho cuando:** la app vacía abre en ambos sistemas y cada prueba tiene una conclusión escrita en `docs/`.
 

@@ -41,7 +41,7 @@ footer {
   font-size: 0.85rem;
 }
 
-/* Prueba 2 (temporal) */
+/* Pruebas 2 y 3 (temporal) */
 .spike-video {
   position: relative;
   width: min(480px, 100%);
@@ -59,8 +59,9 @@ footer {
   object-fit: contain; /* sin esto, los puntos se desplazan si la cámara no es 4:3 */
 }
 
-.spike-open {
-  margin-top: 1.5rem;
+.spike textarea {
+  max-width: 100%;
+  font: inherit;
 }
 
 .spike-controls {
