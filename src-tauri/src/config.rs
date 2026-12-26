@@ -1,0 +1,273 @@
+//! Configuración del usuario: perfiles, páginas y lo que hace cada control.
+//! Debe coincidir con `src/config.ts`.
+
+use std::{
+    collections::BTreeMap,
+    fs, io,
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use serde::{Deserialize, Serialize};
+
+use crate::actions::Action;
+
+pub const VERSION: u32 = 1;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Config {
+    pub version: u32,
+    pub profiles: Vec<Profile>,
+    #[serde(default)]
+    pub settings: Settings,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    /// Al cerrar la ventana, seguir en la bandeja.
+    pub close_to_tray: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            close_to_tray: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Profile {
+    pub id: String,
+    pub name: String,
+    pub pages: Vec<Page>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Page {
+    pub id: String,
+    pub name: String,
+    /// Clave: `button:0`, `wheel:0`…
+    #[serde(default)]
+    pub controls: BTreeMap<String, Control>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Control {
+    pub label: String,
+    pub icon: String,
+    pub press: Vec<Action>,
+    pub double: Vec<Action>,
+    pub long: Vec<Action>,
+    pub led: Led,
+    pub wheel: Wheel,
+}
+
+/// Qué indica el LED de un botón.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Led {
+    /// Se enciende mientras se pulsa.
+    #[default]
+    Pressed,
+    On,
+    Off,
+}
+
+/// Qué hace la rueda.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Wheel {
+    #[default]
+    None,
+    /// La posición es el volumen del sistema.
+    Volume,
+    /// Ejecuta acciones a cada paso, según el sentido.
+    Steps { up: Vec<Action>, down: Vec<Action> },
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        let media = |label: &str, icon: &str, key: &str| Control {
+            label: label.into(),
+            icon: icon.into(),
+            press: vec![Action::Media { key: key.into() }],
+            ..Default::default()
+        };
+        let controls = BTreeMap::from([
+            ("button:0".into(), media("Anterior", "⏮️", "previous")),
+            ("button:1".into(), media("Play / pausa", "⏯️", "playPause")),
+            ("button:2".into(), media("Siguiente", "⏭️", "next")),
+            ("button:3".into(), media("Silencio", "🔇", "mute")),
+            (
+                "wheel:0".into(),
+                Control {
+                    label: "Volumen".into(),
+                    icon: "🔊".into(),
+                    wheel: Wheel::Volume,
+                    ..Default::default()
+                },
+            ),
+        ]);
+        Self {
+            version: VERSION,
+            profiles: vec![Profile {
+                id: "general".into(),
+                name: "General".into(),
+                pages: vec![Page {
+                    id: "principal".into(),
+                    name: "Principal".into(),
+                    controls,
+                }],
+            }],
+            settings: Settings::default(),
+        }
+    }
+}
+
+impl Config {
+    /// El motor da por hecho que siempre hay al menos un perfil con una página.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.version != VERSION {
+            return Err(format!(
+                "versión de configuración desconocida: {}",
+                self.version
+            ));
+        }
+        if self.profiles.is_empty() || self.profiles.iter().any(|p| p.pages.is_empty()) {
+            return Err("tiene que haber al menos un perfil, y una página en cada uno".into());
+        }
+        let mut ids: Vec<_> = self.profiles.iter().map(|p| &p.id).collect();
+        ids.extend(
+            self.profiles
+                .iter()
+                .flat_map(|p| p.pages.iter().map(|page| &page.id)),
+        );
+        let total = ids.len();
+        ids.sort();
+        ids.dedup();
+        if ids.len() != total {
+            return Err("hay perfiles o páginas con el mismo identificador".into());
+        }
+        Ok(())
+    }
+
+    fn parse(text: &str) -> Result<Self, String> {
+        let config: Self = serde_json::from_str(text).map_err(|error| error.to_string())?;
+        config.validate()?;
+        Ok(config)
+    }
+
+    /// Si el archivo no se entiende, lo aparta sin borrarlo y empieza de cero. Devuelve también
+    /// el aviso para el usuario.
+    pub fn load(path: &Path) -> (Self, Option<String>) {
+        let problem = match fs::read_to_string(path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return (Self::default(), None);
+            }
+            Err(error) => error.to_string(),
+            Ok(text) => match Self::parse(&text) {
+                Ok(config) => return (config, None),
+                Err(error) => error,
+            },
+        };
+        let seconds = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |time| time.as_secs());
+        let backup = path.with_extension(format!("no-valida-{seconds}.json"));
+        let kept = match fs::rename(path, &backup) {
+            Ok(()) => format!("La anterior está en {}", backup.display()),
+            Err(error) => format!("No se pudo apartar la anterior: {error}"),
+        };
+        let warning = format!("No se pudo leer la configuración ({problem}). {kept}");
+        (Self::default(), Some(warning))
+    }
+
+    pub fn save(&self, path: &Path) -> Result<(), String> {
+        let text = serde_json::to_string_pretty(self).map_err(|error| error.to_string())?;
+        write_atomic(path, &text)
+    }
+}
+
+/// Escribe aparte y renombra: un corte de luz no deja el archivo a medias.
+pub fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
+    let temporary: PathBuf = path.with_extension("tmp");
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+    }
+    fs::write(&temporary, text)
+        .and_then(|()| fs::rename(&temporary, path))
+        .map_err(|error| format!("No se pudo guardar {}: {error}", path.display()))
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+
+    pub struct TempDir(pub PathBuf);
+
+    impl TempDir {
+        pub fn new(name: &str) -> Self {
+            let path = std::env::temp_dir().join(format!("owldeck-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn guarda_y_vuelve_a_leer_lo_mismo() {
+        let folder = TempDir::new("guardar");
+        let path = folder.0.join("nueva").join("config.json");
+        let mut config = Config::default();
+        config.profiles[0].name = "Edición de vídeo ñ".into();
+        config.save(&path).unwrap();
+        config.save(&path).unwrap(); // también sobre un archivo que ya existe
+        assert_eq!(Config::load(&path), (config, None));
+    }
+
+    #[test]
+    fn sin_archivo_usa_la_configuracion_inicial() {
+        let folder = TempDir::new("inicial");
+        let (config, warning) = Config::load(&folder.0.join("config.json"));
+        assert_eq!((config.validate(), warning), (Ok(()), None));
+    }
+
+    #[test]
+    fn aparta_lo_que_no_entiende_sin_borrarlo() {
+        for text in [
+            "{ roto",
+            r#"{"version":99,"profiles":[]}"#,
+            r#"{"version":1,"profiles":[]}"#,
+        ] {
+            let folder = TempDir::new("rota");
+            let path = folder.0.join("config.json");
+            fs::write(&path, text).unwrap();
+            let (config, warning) = Config::load(&path);
+            assert_eq!(config, Config::default());
+            assert!(warning.is_some());
+            let files: Vec<_> = fs::read_dir(&folder.0).unwrap().flatten().collect();
+            assert_eq!(files.len(), 1);
+            assert_eq!(fs::read_to_string(files[0].path()).unwrap(), text);
+        }
+    }
+
+    #[test]
+    fn rechaza_identificadores_repetidos() {
+        let mut config = Config::default();
+        let copy = config.profiles[0].clone();
+        config.profiles.push(copy);
+        assert!(config.validate().is_err());
+    }
+}

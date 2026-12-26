@@ -1,16 +1,14 @@
 import { useEffect, useState } from "react";
-import { deviceStatus, on, type DeviceInput, type DeviceStatus } from "./api";
+import { on, type DeviceInput, type DeviceStatus } from "./api";
 
 /** Estado de la placa y de sus controles, en directo. */
-export function useDevice() {
-  const [status, setStatus] = useState<DeviceStatus>({ state: "searching" });
+export function useDevice(initial: DeviceStatus) {
+  const [status, setStatus] = useState(initial);
   const [pressed, setPressed] = useState<ReadonlySet<number>>(new Set());
   const [wheel, setWheel] = useState<number | null>(null);
 
   useEffect(() => {
-    let fresh = true; // un evento es siempre más reciente que la consulta inicial
     const offStatus = on<DeviceStatus>("device-status", (next) => {
-      fresh = false;
       setStatus(next);
       if (next.state !== "connected") setPressed(new Set()); // no dejar teclas atascadas
     });
@@ -23,9 +21,7 @@ export function useDevice() {
         return next;
       });
     });
-    void deviceStatus().then((initial) => fresh && setStatus(initial));
     return () => {
-      fresh = false;
       offStatus();
       offInput();
     };

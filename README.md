@@ -13,7 +13,9 @@ npm install
 npm run tauri dev
 ```
 
-Sin la placa, `OWLDECK_SIMULATOR=1` arranca la app con una simulada.
+Sin la placa, `OWLDECK_SIMULATOR=1` arranca la app con una simulada. Con
+`OWLDECK_DRY_RUN=1` las acciones solo se escriben en la consola, y `OWLDECK_DATA_DIR` cambia la carpeta de
+la configuración.
 
 Comprobaciones (las mismas que la CI):
 

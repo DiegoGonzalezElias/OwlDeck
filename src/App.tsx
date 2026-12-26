@@ -1,61 +1,146 @@
-import { useEffect, useState } from "react";
-import { appInfo, setLed, type AppInfo } from "./api";
+import { useCallback, useEffect, useState } from "react";
+import { appState, on, type AppState, type DeviceStatus } from "./api";
+import { ControlEditor } from "./components/ControlEditor";
+import { DeckView } from "./components/DeckView";
+import { SettingsView } from "./components/SettingsView";
+import { EMPTY_CONTROL, findPage, updateControl } from "./config";
 import { t } from "./i18n";
+import { useConfig } from "./useConfig";
 import { useDevice } from "./useDevice";
 
 export default function App() {
-  const [info, setInfo] = useState<AppInfo | null>(null);
+  const [initial, setInitial] = useState<AppState | null>(null);
   const [failed, setFailed] = useState(false);
-  const [leds, setLeds] = useState<Record<number, boolean>>({});
-  const { status, pressed, wheel } = useDevice();
 
   useEffect(() => {
-    appInfo()
-      .then(setInfo)
+    appState()
+      .then(setInitial)
       .catch((error: unknown) => {
         console.error(error);
         setFailed(true);
       });
   }, []);
 
-  const toggleLed = (index: number) => {
-    const on = !leds[index];
-    setLeds({ ...leds, [index]: on });
-    void setLed(index, on);
+  if (initial) return <Main initial={initial} />;
+  return (
+    <main className="center">
+      {failed ? <p role="alert">{t.coreError}</p> : <p>{t.loading}</p>}
+    </main>
+  );
+}
+
+type View = "deck" | "settings";
+
+function Main({ initial }: { initial: AppState }) {
+  const [view, setView] = useState<View>("deck");
+  const [selected, setSelected] = useState<string | null>(null);
+  const [notice, setNotice] = useState(initial.warning);
+  const showError = useCallback((error: unknown) => setNotice(String(error)), []);
+  const { status, pressed, wheel } = useDevice(initial.status);
+  const { config, update, position, move } = useConfig(initial.config, initial.position, showError);
+
+  useEffect(() => {
+    const offs = [on<string>("action-error", setNotice), on<string>("device-error", setNotice)];
+    return () => offs.forEach((off) => off());
+  }, []);
+
+  const page = findPage(config, position);
+  // Sin placa se puede configurar igual, con los controles del montaje de referencia
+  const controls = status.state === "connected" ? status.hello : { buttons: 4, wheels: 1 };
+
+  const controlName = (key: string) => {
+    const [kind, index] = key.split(":");
+    return kind === "wheel" ? t.deck.wheel : `${t.deck.button} ${Number(index) + 1}`;
   };
 
   return (
-    <main>
-      <h1>OwlDeck</h1>
-      {failed && <p role="alert">{t.coreError}</p>}
-      <p className="status" role="status">
-        {t.status[status.state]}
-        {status.state !== "searching" && ` · ${status.port}`}
-      </p>
-      {status.state === "connected" && (
-        <>
-          <div className="keys">
-            {Array.from({ length: status.hello.buttons }, (_, index) => (
-              <button
-                key={index}
-                className={"key" + (pressed.has(index) ? " pressed" : "")}
-                aria-pressed={!!leds[index]}
-                onClick={() => toggleLed(index)}
-              >
-                {index + 1}
-                <span className={"led" + (leds[index] ? " on" : "")} />
-              </button>
-            ))}
-          </div>
-          <label>
-            {t.wheel} <progress max={1000} value={wheel ?? 0} />
-          </label>
-        </>
+    <div className="layout">
+      <header>
+        <h1>🦉 OwlDeck</h1>
+        <nav>
+          {(Object.keys(t.nav) as View[]).map((name) => (
+            <button
+              type="button"
+              key={name}
+              aria-current={view === name}
+              onClick={() => setView(name)}
+            >
+              {t.nav[name]}
+            </button>
+          ))}
+        </nav>
+        <span className="spacer" />
+        <DevicePill status={status} />
+      </header>
+
+      {notice && (
+        <div className="notice" role="alert">
+          {notice}
+          <button type="button" className="small" onClick={() => setNotice(null)}>
+            {t.close}
+          </button>
+        </div>
       )}
-      <footer className="muted">
-        {info && `${t.version} ${info.version}`}
-        {info?.simulator && ` · ${t.simulated}`}
-      </footer>
-    </main>
+
+      {view === "deck" && (
+        <main className="split">
+          <div>
+            {status.state !== "connected" && <p className="muted">{t.statusHelp[status.state]}</p>}
+            <DeckView
+              buttons={controls.buttons}
+              wheels={controls.wheels}
+              page={page}
+              pressed={pressed}
+              wheel={wheel}
+              selected={selected}
+              onSelect={setSelected}
+            />
+          </div>
+          {selected ? (
+            <ControlEditor
+              key={`${page.id}/${selected}`}
+              title={controlName(selected)}
+              isWheel={selected.startsWith("wheel")}
+              control={page.controls[selected] ?? EMPTY_CONTROL}
+              onChange={(control) =>
+                update((config) => updateControl(config, position, selected, control))
+              }
+            />
+          ) : (
+            <p className="muted">{t.deck.choose}</p>
+          )}
+        </main>
+      )}
+
+      {view === "settings" && (
+        <main>
+          <SettingsView
+            config={config}
+            profile={position.profile}
+            autostart={initial.autostart}
+            onSettings={(settings) => update((config) => ({ ...config, settings }))}
+            onImport={(profile) => {
+              update((config) => ({ ...config, profiles: [...config.profiles, profile] }));
+              void move({ profile: profile.id, page: profile.pages[0].id });
+              setView("deck");
+            }}
+            onNotice={setNotice}
+          />
+          <footer className="muted">
+            {t.version} {initial.version}
+            {initial.simulator && ` · ${t.simulated}`}
+          </footer>
+        </main>
+      )}
+    </div>
+  );
+}
+
+function DevicePill({ status }: { status: DeviceStatus }) {
+  return (
+    <span className={`pill ${status.state}`} role="status">
+      {t.status[status.state]}
+      {status.state !== "searching" && ` · ${status.port}`}
+    </span>
   );
 }

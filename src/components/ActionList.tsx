@@ -1,0 +1,181 @@
+import { chooseFile } from "../api";
+import { newAction, type Action, type MediaKey } from "../config";
+import { t } from "../i18n";
+import { HotkeyInput } from "./HotkeyInput";
+
+/** Lista de acciones que se ejecutan en orden. */
+export function ActionList({
+  title,
+  actions,
+  onChange,
+}: {
+  title: string;
+  actions: Action[];
+  onChange: (actions: Action[]) => void;
+}) {
+  const replace = (index: number, action: Action) => onChange(actions.with(index, action));
+  const moveUp = (index: number) =>
+    onChange(actions.with(index - 1, actions[index]).with(index, actions[index - 1]));
+
+  return (
+    <fieldset className="actions">
+      <legend>{title}</legend>
+      {actions.map((action, index) => (
+        <div className="action" key={index}>
+          <div className="row">
+            <b>{t.actions.types[action.type]}</b>
+            <span className="spacer" />
+            {index > 0 && (
+              <button type="button" className="small" onClick={() => moveUp(index)}>
+                {t.actions.moveUp}
+              </button>
+            )}
+            <button
+              type="button"
+              className="small"
+              onClick={() => onChange(actions.toSpliced(index, 1))}
+            >
+              {t.actions.remove}
+            </button>
+          </div>
+          <ActionFields action={action} onChange={(next) => replace(index, next)} />
+        </div>
+      ))}
+      <select
+        aria-label={`${title}: ${t.actions.add}`}
+        value=""
+        onChange={(event) =>
+          onChange([...actions, newAction(event.target.value as Action["type"])])
+        }
+      >
+        <option value="">{t.actions.add}</option>
+        {Object.entries(t.actions.types).map(([type, name]) => (
+          <option key={type} value={type}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </fieldset>
+  );
+}
+
+function ActionFields({
+  action,
+  onChange,
+}: {
+  action: Action;
+  onChange: (action: Action) => void;
+}) {
+  switch (action.type) {
+    case "hotkey":
+      return <HotkeyInput keys={action.keys} onChange={(keys) => onChange({ ...action, keys })} />;
+    case "media":
+      return (
+        <select
+          aria-label={t.actions.types.media}
+          value={action.key}
+          onChange={(event) => onChange({ ...action, key: event.target.value as MediaKey })}
+        >
+          {Object.entries(t.actions.mediaKeys).map(([key, name]) => (
+            <option key={key} value={key}>
+              {name}
+            </option>
+          ))}
+        </select>
+      );
+    case "text":
+      return (
+        <textarea
+          aria-label={t.actions.textPlaceholder}
+          placeholder={t.actions.textPlaceholder}
+          rows={3}
+          value={action.text}
+          onChange={(event) => onChange({ ...action, text: event.target.value })}
+        />
+      );
+    case "open":
+      return (
+        <>
+          <div className="row">
+            <input
+              className="grow"
+              aria-label={t.actions.target}
+              placeholder={t.actions.target}
+              value={action.target}
+              onChange={(event) => onChange({ ...action, target: event.target.value })}
+            />
+            <button
+              type="button"
+              onClick={async () => {
+                const target = await chooseFile();
+                if (target) onChange({ ...action, target });
+              }}
+            >
+              {t.actions.browse}
+            </button>
+          </div>
+          <input
+            aria-label={t.actions.arguments}
+            placeholder={t.actions.arguments}
+            value={action.arguments}
+            onChange={(event) => onChange({ ...action, arguments: event.target.value })}
+          />
+        </>
+      );
+    case "volume":
+      return (
+        <label className="row">
+          <NumberInput
+            label={t.actions.types.volume}
+            min={-100}
+            max={100}
+            value={action.change}
+            onChange={(change) => onChange({ ...action, change })}
+          />
+          {t.actions.percent}
+        </label>
+      );
+    case "delay":
+      return (
+        <label className="row">
+          <NumberInput
+            label={t.actions.types.delay}
+            min={0}
+            max={60000}
+            value={action.ms}
+            onChange={(ms) => onChange({ ...action, ms })}
+          />
+          {t.actions.milliseconds}
+        </label>
+      );
+  }
+}
+
+/** Número entero dentro de un rango. Rust no acepta decimales ni valores vacíos. */
+export function NumberInput({
+  label,
+  min,
+  max,
+  value,
+  onChange,
+}: {
+  label: string;
+  min: number;
+  max: number;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <input
+      type="number"
+      aria-label={label}
+      min={min}
+      max={max}
+      value={value}
+      onChange={(event) => {
+        const next = Math.round(Number(event.target.value));
+        onChange(Math.min(max, Math.max(min, Number.isFinite(next) ? next : 0)));
+      }}
+    />
+  );
+}

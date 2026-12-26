@@ -122,13 +122,14 @@ Comprobado con la placa: la conexión, el vídeo a 10 fps y una respuesta de men
 
 ### Fase 2 · MVP: un deck utilizable, v0.1 (L)
 
-- [ ] Editor visual con los controles reales de la placa, icono, etiqueta y acción.
-- [ ] Acciones: atajo, tecla multimedia, F13-F24, escribir texto, abrir aplicación o URL.
-- [ ] Rueda asignada al volumen del sistema.
-- [ ] Guardado automático de la configuración.
-- [ ] Bandeja del sistema, inicio con el equipo e instancia única.
-- [ ] Importar la configuración del diseñador de ESP32 Lab.
-- [ ] Instalador para Windows, y AppImage y `.deb` para Linux.
+- [x] Editor visual con los controles reales de la placa, icono, etiqueta y acción.
+- [x] Acciones: atajo, tecla multimedia, F13-F24, escribir texto, abrir aplicación o URL.
+- [x] Rueda asignada al volumen del sistema.
+- [x] Guardado automático de la configuración.
+- [x] Bandeja del sistema, inicio con el equipo e instancia única.
+- [x] Importar la configuración del diseñador de ESP32 Lab, y exportar e importar perfiles.
+- [x] Instalador para Windows.
+- [ ] AppImage y `.deb` para Linux: configurados, sin generar ni probar todavía.
 
 **Hecho cuando:** se puede usar un día entero con la ventana cerrada, sin tocar código.
 

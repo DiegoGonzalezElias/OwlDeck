@@ -1,0 +1,478 @@
+//! Motor: convierte lo que hace el usuario con los controles en acciones.
+//!
+//! `Core` es lógica pura (recibe la hora y devuelve efectos), para poder probarla sin hilos.
+
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
+
+use serde::Serialize;
+
+use crate::{
+    actions::Action,
+    config::{Config, Control, Led, Page, Profile, Wheel},
+    protocol::{Input, WHEEL_MAX},
+};
+
+pub const LONG_PRESS: Duration = Duration::from_millis(500);
+pub const DOUBLE_PRESS: Duration = Duration::from_millis(300);
+/// Recorrido de la rueda que cuenta como un paso.
+const WHEEL_STEP: i32 = 50;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Effect {
+    Run(Vec<Action>),
+    SetLed {
+        index: u8,
+        on: bool,
+    },
+    SetVolume(f32),
+    /// Ha cambiado el perfil o la página.
+    Moved,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Position {
+    pub profile: String,
+    pub page: String,
+}
+
+enum Phase {
+    /// Pulsado; `long_at` si tiene acción larga pendiente.
+    Down { long_at: Option<Instant> },
+    /// Soltado, a la espera de una segunda pulsación.
+    Waiting { until: Instant },
+    /// Ya ha ejecutado su acción; falta soltarlo.
+    Done,
+}
+
+/// Una pulsación en curso. Guarda el control: la página puede cambiar antes de soltarlo.
+struct Pressing {
+    control: Control,
+    phase: Phase,
+}
+
+pub struct Core {
+    config: Config,
+    position: Position,
+    pressing: HashMap<String, Pressing>,
+    buttons: Vec<bool>,
+    /// Lo último enviado a la placa; `None` si no se sabe.
+    leds: Vec<Option<bool>>,
+    wheels: HashMap<u8, i32>,
+}
+
+impl Core {
+    pub fn new(config: Config, profile: Option<&str>) -> Self {
+        let mut core = Self {
+            position: Position {
+                profile: String::new(),
+                page: String::new(),
+            },
+            config,
+            pressing: HashMap::new(),
+            buttons: vec![],
+            leds: vec![],
+            wheels: HashMap::new(),
+        };
+        core.position.profile = profile.unwrap_or_default().into();
+        core.fix_position();
+        core
+    }
+
+    pub fn position(&self) -> &Position {
+        &self.position
+    }
+
+    /// La placa acaba de conectarse: su estado anterior no vale.
+    pub fn connected(&mut self, buttons: u8, leds: u8) -> Vec<Effect> {
+        self.pressing.clear();
+        self.wheels.clear();
+        self.buttons = vec![false; buttons.into()];
+        self.leds = vec![None; leds.into()];
+        self.refresh_leds()
+    }
+
+    pub fn set_config(&mut self, config: Config) -> Vec<Effect> {
+        self.config = config;
+        let before = self.position.clone();
+        self.fix_position();
+        let mut effects = self.refresh_leds();
+        if self.position != before {
+            effects.push(Effect::Moved);
+        }
+        effects
+    }
+
+    pub fn go_to(&mut self, profile: &str, page: &str) -> Vec<Effect> {
+        let next = Position {
+            profile: profile.into(),
+            page: page.into(),
+        };
+        if next == self.position {
+            return vec![];
+        }
+        self.position = next;
+        self.fix_position();
+        let mut effects = self.refresh_leds();
+        effects.push(Effect::Moved);
+        effects
+    }
+
+    pub fn input(&mut self, input: Input, now: Instant) -> Vec<Effect> {
+        match input {
+            Input::Button { index, pressed } => {
+                if let Some(state) = self.buttons.get_mut(usize::from(index)) {
+                    *state = pressed;
+                }
+                let id = format!("button:{index}");
+                let mut effects = if pressed {
+                    self.press(&id, now)
+                } else {
+                    self.release(&id, now)
+                };
+                effects.extend(self.refresh_leds());
+                effects
+            }
+            Input::Wheel { index, position } => self.turn(index, position.into()),
+        }
+    }
+
+    /// Cuándo hay que llamar a `tick`, si hay algo pendiente.
+    pub fn next_deadline(&self) -> Option<Instant> {
+        self.pressing
+            .values()
+            .filter_map(|pressing| match pressing.phase {
+                Phase::Down { long_at } => long_at,
+                Phase::Waiting { until } => Some(until),
+                Phase::Done => None,
+            })
+            .min()
+    }
+
+    pub fn tick(&mut self, now: Instant) -> Vec<Effect> {
+        let mut effects = vec![];
+        self.pressing.retain(|_, pressing| match pressing.phase {
+            Phase::Down { long_at: Some(at) } if now >= at => {
+                effects.push(Effect::Run(pressing.control.long.clone()));
+                pressing.phase = Phase::Done;
+                true
+            }
+            Phase::Waiting { until } if now >= until => {
+                effects.push(Effect::Run(pressing.control.press.clone()));
+                false
+            }
+            _ => true,
+        });
+        effects.retain(|effect| *effect != Effect::Run(vec![]));
+        effects
+    }
+
+    fn press(&mut self, id: &str, now: Instant) -> Vec<Effect> {
+        if let Some(pressing) = self.pressing.get_mut(id)
+            && matches!(pressing.phase, Phase::Waiting { until } if now < until)
+        {
+            pressing.phase = Phase::Done;
+            return vec![Effect::Run(pressing.control.double.clone())];
+        }
+        let mut effects = self.tick(now); // una espera ya vencida cuenta como pulsación simple
+        let Some(control) = self.page().controls.get(id).cloned() else {
+            return effects;
+        };
+        // Sin doble ni larga no hay nada que esperar: se ejecuta al pulsar
+        let phase = if control.double.is_empty() && control.long.is_empty() {
+            if !control.press.is_empty() {
+                effects.push(Effect::Run(control.press.clone()));
+            }
+            Phase::Done
+        } else {
+            Phase::Down {
+                long_at: (!control.long.is_empty()).then(|| now + LONG_PRESS),
+            }
+        };
+        self.pressing.insert(id.into(), Pressing { control, phase });
+        effects
+    }
+
+    fn release(&mut self, id: &str, now: Instant) -> Vec<Effect> {
+        let effects = self.tick(now);
+        let Some(pressing) = self.pressing.get_mut(id) else {
+            return effects;
+        };
+        match pressing.phase {
+            Phase::Down { .. } if !pressing.control.double.is_empty() => {
+                pressing.phase = Phase::Waiting {
+                    until: now + DOUBLE_PRESS,
+                };
+                effects
+            }
+            Phase::Down { .. } => {
+                let press = std::mem::take(&mut pressing.control.press);
+                self.pressing.remove(id);
+                let run = (!press.is_empty()).then_some(Effect::Run(press));
+                effects.into_iter().chain(run).collect()
+            }
+            Phase::Waiting { .. } => effects,
+            Phase::Done => {
+                self.pressing.remove(id);
+                effects
+            }
+        }
+    }
+
+    fn turn(&mut self, index: u8, position: i32) -> Vec<Effect> {
+        // La primera lectura solo dice dónde está: no debe cambiar el volumen al conectar
+        let Some(last) = self.wheels.get(&index).copied() else {
+            self.wheels.insert(index, position);
+            return vec![];
+        };
+        let wheel = self
+            .page()
+            .controls
+            .get(&format!("wheel:{index}"))
+            .map(|control| control.wheel.clone())
+            .unwrap_or_default();
+        let Wheel::Steps { up, down } = wheel else {
+            self.wheels.insert(index, position);
+            return match wheel {
+                Wheel::Volume => vec![Effect::SetVolume(position as f32 / f32::from(WHEEL_MAX))],
+                _ => vec![],
+            };
+        };
+        let steps = (position - last) / WHEEL_STEP;
+        self.wheels.insert(index, last + steps * WHEEL_STEP);
+        let actions = if steps > 0 { up } else { down };
+        if actions.is_empty() {
+            return vec![];
+        }
+        // En un solo efecto, para que los pasos se ejecuten en orden
+        let count = steps.unsigned_abs() as usize;
+        let repeated: Vec<_> = std::iter::repeat_n(actions, count).flatten().collect();
+        if repeated.is_empty() {
+            vec![]
+        } else {
+            vec![Effect::Run(repeated)]
+        }
+    }
+
+    fn refresh_leds(&mut self) -> Vec<Effect> {
+        let mut effects = vec![];
+        for index in 0..self.leds.len() {
+            let pressed = self.buttons.get(index).copied().unwrap_or(false);
+            let led = self
+                .page()
+                .controls
+                .get(&format!("button:{index}"))
+                .map(|control| control.led.clone())
+                .unwrap_or_default();
+            let on = match led {
+                Led::Pressed => pressed,
+                Led::On => true,
+                Led::Off => false,
+            };
+            if self.leds[index].replace(on) != Some(on) {
+                effects.push(Effect::SetLed {
+                    index: index as u8,
+                    on,
+                });
+            }
+        }
+        effects
+    }
+
+    fn profile(&self) -> &Profile {
+        self.config
+            .profiles
+            .iter()
+            .find(|profile| profile.id == self.position.profile)
+            .unwrap_or(&self.config.profiles[0])
+    }
+
+    fn page(&self) -> &Page {
+        let profile = self.profile();
+        profile
+            .pages
+            .iter()
+            .find(|page| page.id == self.position.page)
+            .unwrap_or(&profile.pages[0])
+    }
+
+    /// Si el perfil o la página ya no existen, pasa al primero.
+    fn fix_position(&mut self) {
+        self.position = Position {
+            profile: self.profile().id.clone(),
+            page: self.page().id.clone(),
+        };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn action(name: &str) -> Vec<Action> {
+        vec![Action::Text { text: name.into() }]
+    }
+
+    fn run(name: &str) -> Vec<Effect> {
+        vec![Effect::Run(action(name))]
+    }
+
+    /// Motor con un botón cuyo LED no cambia, para ver solo las acciones.
+    fn core(control: Control) -> Core {
+        let mut config = Config::default();
+        config.profiles[0].pages[0].controls = [
+            ("button:0".to_string(), control.clone()),
+            ("wheel:0".to_string(), control),
+        ]
+        .into();
+        let mut core = Core::new(config, None);
+        core.connected(4, 0);
+        core
+    }
+
+    fn button(pressed: bool) -> Input {
+        Input::Button { index: 0, pressed }
+    }
+
+    fn wheel(position: u16) -> Input {
+        Input::Wheel { index: 0, position }
+    }
+
+    fn ms(ms: u64) -> Duration {
+        Duration::from_millis(ms)
+    }
+
+    fn full() -> Control {
+        Control {
+            press: action("simple"),
+            double: action("doble"),
+            long: action("larga"),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn sin_doble_ni_larga_responde_al_pulsar() {
+        let mut core = core(Control {
+            press: action("simple"),
+            ..Default::default()
+        });
+        let t = Instant::now();
+        assert_eq!(core.input(button(true), t), run("simple"));
+        assert_eq!(core.input(button(false), t + ms(900)), []);
+        assert_eq!(core.next_deadline(), None);
+    }
+
+    #[test]
+    fn pulsacion_simple_espera_por_si_es_doble() {
+        let mut core = core(full());
+        let t = Instant::now();
+        assert_eq!(core.input(button(true), t), []);
+        assert_eq!(core.input(button(false), t + ms(100)), []);
+        assert_eq!(core.next_deadline(), Some(t + ms(400)));
+        assert_eq!(core.tick(t + ms(399)), []);
+        assert_eq!(core.tick(t + ms(400)), run("simple"));
+        assert_eq!(core.tick(t + ms(900)), []);
+    }
+
+    #[test]
+    fn pulsacion_doble() {
+        let mut core = core(full());
+        let t = Instant::now();
+        core.input(button(true), t);
+        core.input(button(false), t + ms(80));
+        assert_eq!(core.input(button(true), t + ms(200)), run("doble"));
+        assert_eq!(core.input(button(false), t + ms(900)), []);
+        assert_eq!(core.next_deadline(), None);
+    }
+
+    #[test]
+    fn pulsacion_larga_se_dispara_sin_soltar() {
+        let mut core = core(full());
+        let t = Instant::now();
+        core.input(button(true), t);
+        assert_eq!(core.next_deadline(), Some(t + ms(500)));
+        assert_eq!(core.tick(t + ms(500)), run("larga"));
+        assert_eq!(core.input(button(false), t + ms(800)), []);
+        assert_eq!(core.tick(t + ms(2000)), []);
+    }
+
+    #[test]
+    fn dos_pulsaciones_lentas_son_dos_simples() {
+        let mut core = core(full());
+        let t = Instant::now();
+        core.input(button(true), t);
+        core.input(button(false), t + ms(50));
+        // El aviso del reloj llega tarde, junto con la segunda pulsación
+        assert_eq!(core.input(button(true), t + ms(600)), run("simple"));
+        core.input(button(false), t + ms(650));
+        assert_eq!(core.tick(t + ms(950)), run("simple"));
+    }
+
+    #[test]
+    fn la_rueda_no_cambia_el_volumen_al_conectar() {
+        let mut core = core(Control {
+            wheel: Wheel::Volume,
+            ..Default::default()
+        });
+        let t = Instant::now();
+        assert_eq!(core.input(wheel(900), t), []);
+        assert_eq!(core.input(wheel(250), t), [Effect::SetVolume(0.25)]);
+        core.connected(4, 0);
+        assert_eq!(core.input(wheel(700), t), []);
+    }
+
+    #[test]
+    fn la_rueda_por_pasos_acumula_los_giros_lentos() {
+        let mut core = core(Control {
+            wheel: Wheel::Steps {
+                up: action("+"),
+                down: action("-"),
+            },
+            ..Default::default()
+        });
+        let t = Instant::now();
+        core.input(wheel(500), t);
+        assert_eq!(core.input(wheel(530), t), []);
+        assert_eq!(core.input(wheel(550), t), run("+"));
+        assert_eq!(
+            core.input(wheel(445), t),
+            [Effect::Run([action("-"), action("-")].concat())]
+        );
+    }
+
+    #[test]
+    fn los_leds_solo_se_envian_cuando_cambian() {
+        let mut config = Config::default();
+        config.profiles[0].pages[0].controls = [(
+            "button:1".to_string(),
+            Control {
+                led: Led::On,
+                ..Default::default()
+            },
+        )]
+        .into();
+        let mut core = Core::new(config, None);
+        let led = |index, on| Effect::SetLed { index, on };
+        assert_eq!(core.connected(2, 2), [led(0, false), led(1, true)]);
+        let t = Instant::now();
+        assert_eq!(core.input(button(true), t), [led(0, true)]);
+        assert_eq!(core.input(button(true), t), []);
+        assert_eq!(core.input(button(false), t), [led(0, false)]);
+    }
+
+    #[test]
+    fn si_se_borra_la_pagina_actual_vuelve_a_la_primera() {
+        let mut config = Config::default();
+        let mut second = config.profiles[0].pages[0].clone();
+        second.id = "segunda".into();
+        config.profiles[0].pages.push(second);
+        let mut core = Core::new(config, None);
+        assert_eq!(core.go_to("general", "segunda"), [Effect::Moved]);
+        assert_eq!(core.set_config(Config::default()), [Effect::Moved]);
+        assert_eq!(core.position().page, "principal");
+    }
+}
