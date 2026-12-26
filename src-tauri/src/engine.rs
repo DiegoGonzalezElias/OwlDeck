@@ -196,7 +196,10 @@ impl Core {
         match destination {
             Destination::Page(id) => {
                 if !self.profile().pages.iter().any(|page| page.id == id) {
-                    return vec![Effect::Warn("Esa página ya no existe".into())];
+                    return vec![Effect::Warn(tr!(
+                        "Esa página ya no existe",
+                        "That page no longer exists"
+                    ))];
                 }
                 if id != self.position.page {
                     self.history.push(self.position.page.clone());
@@ -210,7 +213,10 @@ impl Core {
             }
             Destination::Profile(id) => {
                 if !self.config.profiles.iter().any(|profile| profile.id == id) {
-                    return vec![Effect::Warn("Ese perfil ya no existe".into())];
+                    return vec![Effect::Warn(tr!(
+                        "Ese perfil ya no existe",
+                        "That profile no longer exists"
+                    ))];
                 }
                 self.go_to(&id, "")
             }

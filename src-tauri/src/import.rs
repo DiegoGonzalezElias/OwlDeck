@@ -29,16 +29,31 @@ pub fn export(profile: &Profile) -> String {
 }
 
 pub fn parse(text: &str) -> Result<Imported, String> {
-    let file: Value =
-        serde_json::from_str(text).map_err(|error| format!("El archivo no es válido: {error}"))?;
+    let file: Value = serde_json::from_str(text).map_err(|error| {
+        tr!(
+            "El archivo no es válido: {error}",
+            "The file is not valid: {error}"
+        )
+    })?;
     if let Some(version) = file.get("owldeckProfile") {
         if version != VERSION {
-            return Err("El perfil es de una versión más nueva de OwlDeck".into());
+            return Err(tr!(
+                "El perfil es de una versión más nueva de OwlDeck",
+                "The profile is from a newer version of OwlDeck"
+            ));
         }
-        let profile: Profile = serde_json::from_value(file["profile"].clone())
-            .map_err(|error| format!("El perfil no es válido: {error}"))?;
+        let profile: Profile =
+            serde_json::from_value(file["profile"].clone()).map_err(|error| {
+                tr!(
+                    "El perfil no es válido: {error}",
+                    "The profile is not valid: {error}"
+                )
+            })?;
         if profile.pages.is_empty() {
-            return Err("El perfil no tiene páginas".into());
+            return Err(tr!(
+                "El perfil no tiene páginas",
+                "The profile has no pages"
+            ));
         }
         return Ok(Imported {
             profile,
@@ -47,8 +62,12 @@ pub fn parse(text: &str) -> Result<Imported, String> {
     }
     // Exportado con su botón, o la lista copiada a mano
     let keys = file.get("esp32labDeck").unwrap_or(&file);
-    let keys: Vec<LabKey> = serde_json::from_value(keys.clone())
-        .map_err(|_| "No es un perfil de OwlDeck ni un diseño de ESP32 Lab".to_string())?;
+    let keys: Vec<LabKey> = serde_json::from_value(keys.clone()).map_err(|_| {
+        tr!(
+            "No es un perfil de OwlDeck ni un diseño de ESP32 Lab",
+            "This is not an OwlDeck profile or an ESP32 Lab design"
+        )
+    })?;
     Ok(from_lab(keys))
 }
 
@@ -138,7 +157,7 @@ fn from_lab(keys: Vec<LabKey>) -> Imported {
             name: "ESP32 Lab".into(),
             pages: vec![Page {
                 id: "esp32lab-1".into(),
-                name: "Principal".into(),
+                name: tr!("Principal", "Main"),
                 controls,
             }],
             apps: vec![],

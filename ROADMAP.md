@@ -190,7 +190,7 @@ con movimientos simulados.
 - [x] Mover teclas arrastrándolas, copiar y pegar, deshacer y rehacer.
 - [x] Teclas con dos estados.
 - [x] Registro de errores, que se guarda desde Ajustes → Diagnóstico.
-- [ ] Interfaz en inglés.
+- [x] Interfaz en inglés, con selector en Ajustes.
 - [ ] Copia de seguridad de toda la configuración.
 
 ### Ideas para después

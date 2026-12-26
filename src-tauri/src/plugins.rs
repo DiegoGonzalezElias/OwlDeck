@@ -116,10 +116,17 @@ fn parse(folder: &str, text: &str) -> Result<Plugin, String> {
     let manifest: Manifest = serde_json::from_str(text).map_err(|error| error.to_string())?;
     // Así dos plugins no pueden compartir permisos ni secretos
     if manifest.id != folder {
-        return Err(format!("su carpeta tiene que llamarse «{}»", manifest.id));
+        return Err(tr!(
+            "su carpeta tiene que llamarse «{}»",
+            "its folder must be named “{}”",
+            manifest.id
+        ));
     }
     if manifest.hosts.is_empty() {
-        return Err("no declara a qué equipos se conecta (hosts)".into());
+        return Err(tr!(
+            "no declara a qué equipos se conecta (hosts)",
+            "it does not declare which hosts it connects to (hosts)"
+        ));
     }
     Ok(Plugin {
         manifest,
@@ -142,14 +149,18 @@ pub fn request(
         .actions
         .iter()
         .find(|candidate| candidate.id == action)
-        .ok_or("el plugin ya no tiene esa acción")?;
+        .ok_or(tr!(
+            "el plugin ya no tiene esa acción",
+            "the plugin no longer has that action"
+        ))?;
     let settings = with_defaults(&manifest.settings, settings);
     let mut all = with_defaults(&action.fields, values);
     all.extend(settings.clone()); // un campo no puede suplantar a un ajuste
 
     let template = &action.request;
     let url = fill(&template.url, &all, encode)?;
-    let url = Url::parse(&url).map_err(|error| format!("dirección no válida: {error}"))?;
+    let url = Url::parse(&url)
+        .map_err(|error| tr!("dirección no válida: {error}", "invalid address: {error}"))?;
     let host = url.host_str().unwrap_or_default();
     let mut allowed = false;
     for candidate in &manifest.hosts {
@@ -161,7 +172,10 @@ pub fn request(
         allowed |= name.eq_ignore_ascii_case(host);
     }
     if !matches!(url.scheme(), "http" | "https") || !allowed {
-        return Err(format!("no tiene permiso para conectarse a {url}"));
+        return Err(tr!(
+            "no tiene permiso para conectarse a {url}",
+            "it is not allowed to connect to {url}"
+        ));
     }
     let headers = template
         .headers
@@ -200,10 +214,15 @@ fn fill(
     let mut result = String::new();
     let mut rest = template;
     while let Some((before, after)) = rest.split_once("{{") {
-        let (key, after) = after.split_once("}}").ok_or("falta cerrar «}}»")?;
-        let value = values
-            .get(key.trim())
-            .ok_or_else(|| format!("usa «{key}», que no está declarado"))?;
+        let (key, after) = after
+            .split_once("}}")
+            .ok_or(tr!("falta cerrar «}}}}»", "a “}}}}” is missing"))?;
+        let value = values.get(key.trim()).ok_or_else(|| {
+            tr!(
+                "usa «{key}», que no está declarado",
+                "it uses “{key}”, which is not declared"
+            )
+        })?;
         result.push_str(before);
         result.push_str(&convert(value));
         rest = after;

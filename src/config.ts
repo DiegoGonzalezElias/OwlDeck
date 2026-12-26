@@ -1,4 +1,5 @@
 // Debe coincidir con src-tauri/src/config.rs y actions.rs.
+import type { Language } from "./i18n";
 
 export type Action =
   | { type: "hotkey"; keys: string[] }
@@ -109,6 +110,7 @@ export interface Settings {
   homeAssistant: string;
   plugins: Record<string, { approved: string; values: Record<string, string> }>;
   customGestures: CustomGesture[];
+  language: "system" | Language;
   theme: "system" | "dark" | "light";
   /** Vacío, el del tema. */
   accent: string;

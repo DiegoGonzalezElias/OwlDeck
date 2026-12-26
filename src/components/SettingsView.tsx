@@ -3,7 +3,7 @@ import { useState } from "react";
 import { exportLog, exportProfile, readProfile, setAutostart, type ImportedProfile } from "../api";
 import { allActions, withNewIds, type Config, type Profile, type Settings } from "../config";
 import { describe } from "../describe";
-import { t } from "../i18n";
+import { setLanguage, t, type Language } from "../i18n";
 import { Integrations } from "./Integrations";
 import { ObsSettingsForm } from "./ObsSettings";
 import { Section } from "./Section";
@@ -11,17 +11,18 @@ import { Segmented } from "./Segmented";
 
 const DEFAULT_ACCENT = "#ffb938"; // --accent en styles.css
 const ACCENTS = [
-  { color: "", name: t.settings.defaultAccent },
-  { color: "#ff7a6b", name: t.settings.accents.coral },
-  { color: "#5fd38d", name: t.settings.accents.green },
-  { color: "#4cc3e8", name: t.settings.accents.blue },
-  { color: "#a08bff", name: t.settings.accents.violet },
-];
+  { color: "", id: "amber" },
+  { color: "#ff7a6b", id: "coral" },
+  { color: "#5fd38d", id: "green" },
+  { color: "#4cc3e8", id: "blue" },
+  { color: "#a08bff", id: "violet" },
+] as const;
 
 export function SettingsView({
   config,
   profile,
   autostart,
+  systemLanguage,
   hasObsPassword,
   hasHomeAssistantToken,
   onReloadPlugins,
@@ -32,6 +33,7 @@ export function SettingsView({
   config: Config;
   profile: string;
   autostart: boolean;
+  systemLanguage: Language;
   hasObsPassword: boolean;
   hasHomeAssistantToken: boolean;
   onReloadPlugins: () => void;
@@ -50,6 +52,21 @@ export function SettingsView({
       <h1>{t.settings.title}</h1>
 
       <Section icon={<Power size={18} />} title={t.settings.general}>
+        <label className="setting">
+          {t.settings.language}
+          <select
+            value={settings.language}
+            onChange={(event) => {
+              const language = event.target.value as Settings["language"];
+              setLanguage(language === "system" ? systemLanguage : language);
+              onSettings({ ...settings, language });
+            }}
+          >
+            <option value="system">{t.settings.systemLanguage}</option>
+            <option value="es">Español</option>
+            <option value="en">English</option>
+          </select>
+        </label>
         <label className="setting">
           {t.settings.autostart}
           <input
@@ -87,12 +104,12 @@ export function SettingsView({
         <div className="setting">
           {t.settings.accent}
           <div className="swatches" role="group" aria-label={t.settings.accent}>
-            {ACCENTS.map(({ color, name }) => (
+            {ACCENTS.map(({ color, id }) => (
               <button
                 type="button"
-                key={name}
-                title={name}
-                aria-label={name}
+                key={id}
+                title={t.settings.accents[id]}
+                aria-label={t.settings.accents[id]}
                 aria-pressed={settings.accent === color}
                 style={{ background: color || DEFAULT_ACCENT }}
                 onClick={() => onSettings({ ...settings, accent: color })}

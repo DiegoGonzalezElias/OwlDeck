@@ -82,13 +82,16 @@ pub fn parse_media_key(name: &str) -> Option<Key> {
 pub fn hotkey(names: &[String]) -> Result<(), String> {
     let keys = names
         .iter()
-        .map(|name| parse_key(name).ok_or(format!("Tecla desconocida: {name}")))
+        .map(|name| parse_key(name).ok_or(tr!("Tecla desconocida: {name}", "Unknown key: {name}")))
         .collect::<Result<Vec<_>, _>>()?;
     with_keyboard(|keyboard| send_combo(keyboard, &keys))
 }
 
 pub fn media(name: &str) -> Result<(), String> {
-    let key = parse_media_key(name).ok_or(format!("Tecla multimedia desconocida: {name}"))?;
+    let key = parse_media_key(name).ok_or(tr!(
+        "Tecla multimedia desconocida: {name}",
+        "Unknown media key: {name}"
+    ))?;
     with_keyboard(|keyboard| send_combo(keyboard, &[key]))
 }
 
@@ -99,7 +102,12 @@ pub fn text(text: &str) -> Result<(), String> {
 fn with_keyboard(send: impl FnOnce(&mut Enigo) -> InputResult<()>) -> Result<(), String> {
     let _guard = LOCK.lock().unwrap_or_else(|error| error.into_inner());
     let mut enigo = Enigo::new(&Settings::default()).map_err(|error| error.to_string())?;
-    send(&mut enigo).map_err(|error| format!("No se pudieron enviar las teclas: {error}"))
+    send(&mut enigo).map_err(|error| {
+        tr!(
+            "No se pudieron enviar las teclas: {error}",
+            "Could not send the keys: {error}"
+        )
+    })
 }
 
 /// Pulsa la última tecla con las demás mantenidas. Las suelta siempre, aunque algo falle:

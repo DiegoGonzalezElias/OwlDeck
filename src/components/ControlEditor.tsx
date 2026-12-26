@@ -13,7 +13,7 @@ import { SuggestInput } from "./SuggestInput";
 
 const TEST_DELAY = 2000;
 type Trigger = "press" | "double" | "long";
-const TITLES = { press: t.editor.onPress, double: t.editor.onDouble, long: t.editor.onLong };
+const TITLES = { press: "onPress", double: "onDouble", long: "onLong" } as const;
 
 export function ControlEditor({
   title,
@@ -185,7 +185,11 @@ export function ControlEditor({
           <ActionList
             key={second ? "alternate" : trigger}
             title={
-              second ? t.editor.onPressAlternate : isGesture ? t.editor.onGesture : TITLES[trigger]
+              second
+                ? t.editor.onPressAlternate
+                : isGesture
+                  ? t.editor.onGesture
+                  : t.editor[TITLES[trigger]]
             }
             actions={actions}
             onChange={setActions}

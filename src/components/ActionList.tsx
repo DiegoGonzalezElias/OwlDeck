@@ -193,7 +193,7 @@ function ActionFields({
         <>
           <div className="row">
             <select
-              aria-label="Método"
+              aria-label={t.actions.method}
               value={action.method}
               onChange={(event) => onChange({ ...action, method: event.target.value })}
             >

@@ -79,11 +79,14 @@ impl Integrations {
             .plugins
             .into_iter()
             .find(|plugin| plugin.manifest.id == id)
-            .ok_or("no está instalado")?;
+            .ok_or(tr!("no está instalado", "it is not installed"))?;
         let settings = self.settings.lock().unwrap().plugins.get(id).cloned();
         let settings = settings
             .filter(|settings| settings.approved == plugin.fingerprint)
-            .ok_or("falta aprobarlo en Ajustes")?;
+            .ok_or(tr!(
+                "falta aprobarlo en Ajustes",
+                "it has not been approved in Settings"
+            ))?;
         let mut all = settings.values;
         for field in plugin.manifest.settings.iter().filter(|field| field.secret) {
             all.insert(

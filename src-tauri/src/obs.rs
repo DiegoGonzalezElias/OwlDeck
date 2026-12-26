@@ -211,7 +211,10 @@ impl Client {
                     return End::Reconfigured;
                 }
                 Ok(Order::Run(_)) => {
-                    (self.on_event)(Event::Error("OBS no está conectado".into()));
+                    (self.on_event)(Event::Error(tr!(
+                        "OBS no está conectado",
+                        "OBS is not connected"
+                    )));
                 }
                 Err(RecvTimeoutError::Timeout) => return End::Lost,
                 Err(RecvTimeoutError::Disconnected) => return End::Quit,
@@ -327,7 +330,10 @@ impl Client {
         if data["requestStatus"]["result"] != true {
             if id == "orden" {
                 let reason = text(&data["requestStatus"]["comment"]);
-                (self.on_event)(Event::Error(format!("OBS rechazó la orden: {reason}")));
+                (self.on_event)(Event::Error(tr!(
+                    "OBS rechazó la orden: {reason}",
+                    "OBS rejected the command: {reason}"
+                )));
             }
             return Ok(());
         }

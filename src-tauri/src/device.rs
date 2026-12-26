@@ -337,7 +337,9 @@ impl Worker {
                     }
                     _ if !connected => {}
                     BoardMessage::Input(input) => (self.on_event)(Event::Input(input)),
-                    BoardMessage::Error { text, .. } => (self.on_event)(Event::Error(text)),
+                    BoardMessage::Error { text, .. } => {
+                        (self.on_event)(Event::Error(translate(text)));
+                    }
                     BoardMessage::Video {
                         image,
                         part,
@@ -367,6 +369,22 @@ fn read_some(link: &mut Box<dyn Link>, buffer: &mut [u8]) -> io::Result<usize> {
     match link.read(buffer) {
         Err(error) if matches!(error.kind(), ErrorKind::TimedOut | ErrorKind::Interrupted) => Ok(0),
         result => result,
+    }
+}
+
+/// Los avisos del firmware vienen en español.
+fn translate(text: String) -> String {
+    match text.as_str() {
+        "no se pudo iniciar" => tr!(
+            "La cámara no se pudo iniciar",
+            "The camera could not be started"
+        ),
+        "no detectada" => tr!("Cámara no detectada", "Camera not detected"),
+        "tipo desconocido" => tr!(
+            "La placa no entiende un mensaje",
+            "The board does not understand a message"
+        ),
+        _ => text,
     }
 }
 

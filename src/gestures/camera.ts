@@ -1,5 +1,6 @@
 import { Channel } from "@tauri-apps/api/core";
 import { startBoardCamera, stopBoardCamera } from "../api";
+import { t } from "../i18n";
 
 export type Frame = HTMLVideoElement | ImageBitmap;
 type OnFrame = (frame: Frame) => void;
@@ -32,7 +33,7 @@ export async function startWebcam(
     throw error;
   }
 
-  stream.getVideoTracks()[0].onended = () => onError(new Error("La cámara se ha desconectado"));
+  stream.getVideoTracks()[0].onended = () => onError(new Error(t.gestures.disconnected));
   let last = -1;
   ticker.onmessage = () => {
     // currentTime no sirve: avanza aunque la cámara no haya dado otra imagen

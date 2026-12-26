@@ -66,7 +66,12 @@ mod system {
         let output = Command::new("wpctl")
             .args(arguments)
             .output()
-            .map_err(|error| format!("No se pudo ejecutar wpctl: {error}"))?;
+            .map_err(|error| {
+                tr!(
+                    "No se pudo ejecutar wpctl: {error}",
+                    "Could not run wpctl: {error}"
+                )
+            })?;
         if !output.status.success() {
             return Err(String::from_utf8_lossy(&output.stderr).trim().into());
         }
@@ -78,7 +83,10 @@ mod system {
         text.split_whitespace()
             .nth(1)
             .and_then(|value| value.parse().ok())
-            .ok_or(format!("Respuesta inesperada de wpctl: {text}"))
+            .ok_or(tr!(
+                "Respuesta inesperada de wpctl: {text}",
+                "Unexpected response from wpctl: {text}"
+            ))
     }
 
     pub fn set_volume(volume: f32) -> Result<(), String> {
@@ -99,13 +107,21 @@ pub fn set_volume(volume: f32) -> Result<(), String> {
         println!("VOLUMEN {volume:.2}");
         return Ok(());
     }
-    system::set_volume(volume.clamp(0.0, 1.0))
-        .map_err(|error| format!("No se pudo cambiar el volumen: {error}"))
+    system::set_volume(volume.clamp(0.0, 1.0)).map_err(|error| {
+        tr!(
+            "No se pudo cambiar el volumen: {error}",
+            "Could not change the volume: {error}"
+        )
+    })
 }
 
 pub fn change_volume(percent: i32) -> Result<(), String> {
-    let volume =
-        system::volume().map_err(|error| format!("No se pudo leer el volumen: {error}"))?;
+    let volume = system::volume().map_err(|error| {
+        tr!(
+            "No se pudo leer el volumen: {error}",
+            "Could not read the volume: {error}"
+        )
+    })?;
     set_volume(volume + percent as f32 / 100.0)
 }
 
@@ -121,5 +137,10 @@ pub fn toggle_microphone() -> Result<bool, String> {
         system::mute_microphone(muted)?;
         Ok(muted)
     };
-    toggle().map_err(|error: String| format!("No se pudo silenciar el micrófono: {error}"))
+    toggle().map_err(|error: String| {
+        tr!(
+            "No se pudo silenciar el micrófono: {error}",
+            "Could not mute the microphone: {error}"
+        )
+    })
 }

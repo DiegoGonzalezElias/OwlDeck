@@ -44,7 +44,12 @@ impl Credentials {
             },
             _ => entry.set_password(password),
         });
-        result.map_err(|error| format!("No se pudo guardar la contraseña: {error}"))
+        result.map_err(|error| {
+            tr!(
+                "No se pudo guardar la contraseña: {error}",
+                "Could not save the password: {error}"
+            )
+        })
     }
 
     pub fn obs_password(&self) -> String {

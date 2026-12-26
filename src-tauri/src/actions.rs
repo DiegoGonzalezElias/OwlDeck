@@ -140,14 +140,22 @@ fn run_external(action: &Action, context: &impl Context) -> Result<(), String> {
 fn open(target: &str, arguments: &str) -> Result<(), String> {
     let target = target.trim();
     if target.is_empty() {
-        return Err("Falta indicar qué abrir".into());
+        return Err(tr!(
+            "Falta indicar qué abrir",
+            "Nothing to open has been set"
+        ));
     }
     let result = if arguments.trim().is_empty() {
         open::that_detached(target)
     } else {
         launch(target, arguments)
     };
-    result.map_err(|error| format!("No se pudo abrir {target}: {error}"))
+    result.map_err(|error| {
+        tr!(
+            "No se pudo abrir {target}: {error}",
+            "Could not open {target}: {error}"
+        )
+    })
 }
 
 #[cfg(windows)]

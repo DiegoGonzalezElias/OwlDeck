@@ -37,6 +37,8 @@ pub struct Settings {
     pub plugins: BTreeMap<String, PluginSettings>,
     /// Los reconoce la interfaz, que compara la mano con las muestras.
     pub custom_gestures: Vec<CustomGesture>,
+    /// `system`, `es` o `en`.
+    pub language: String,
     /// `system`, `dark` o `light`.
     pub theme: String,
     /// Color de realce, como `#38bdf8`; vacío, el del tema.
@@ -99,6 +101,7 @@ impl Default for Settings {
             home_assistant: String::new(),
             plugins: BTreeMap::new(),
             custom_gestures: vec![],
+            language: "system".into(),
             theme: "dark".into(),
             accent: String::new(),
         }
@@ -197,14 +200,26 @@ impl Default for Config {
             ..Default::default()
         };
         let controls = BTreeMap::from([
-            ("button:0".into(), media("Anterior", "⏮️", "previous")),
-            ("button:1".into(), media("Play / pausa", "⏯️", "playPause")),
-            ("button:2".into(), media("Siguiente", "⏭️", "next")),
-            ("button:3".into(), media("Silencio", "🔇", "mute")),
+            (
+                "button:0".into(),
+                media(&tr!("Anterior", "Previous"), "⏮️", "previous"),
+            ),
+            (
+                "button:1".into(),
+                media(&tr!("Play / pausa", "Play / pause"), "⏯️", "playPause"),
+            ),
+            (
+                "button:2".into(),
+                media(&tr!("Siguiente", "Next"), "⏭️", "next"),
+            ),
+            (
+                "button:3".into(),
+                media(&tr!("Silencio", "Mute"), "🔇", "mute"),
+            ),
             (
                 "wheel:0".into(),
                 Control {
-                    label: "Volumen".into(),
+                    label: tr!("Volumen", "Volume"),
                     icon: "🔊".into(),
                     wheel: Wheel::Volume,
                     ..Default::default()
@@ -218,7 +233,7 @@ impl Default for Config {
                 name: "General".into(),
                 pages: vec![Page {
                     id: "principal".into(),
-                    name: "Principal".into(),
+                    name: tr!("Principal", "Main"),
                     controls,
                 }],
                 apps: vec![],
@@ -233,13 +248,17 @@ impl Config {
     /// El motor da por hecho que siempre hay al menos un perfil con una página.
     pub fn validate(&self) -> Result<(), String> {
         if self.version != VERSION {
-            return Err(format!(
+            return Err(tr!(
                 "versión de configuración desconocida: {}",
+                "unknown configuration version: {}",
                 self.version
             ));
         }
         if self.profiles.is_empty() || self.profiles.iter().any(|p| p.pages.is_empty()) {
-            return Err("tiene que haber al menos un perfil, y una página en cada uno".into());
+            return Err(tr!(
+                "tiene que haber al menos un perfil, y una página en cada uno",
+                "there must be at least one profile, with a page in each"
+            ));
         }
         let mut ids: Vec<_> = self.profiles.iter().map(|p| &p.id).collect();
         ids.extend(
@@ -251,7 +270,10 @@ impl Config {
         ids.sort();
         ids.dedup();
         if ids.len() != total {
-            return Err("hay perfiles o páginas con el mismo identificador".into());
+            return Err(tr!(
+                "hay perfiles o páginas con el mismo identificador",
+                "some profiles or pages have the same identifier"
+            ));
         }
         Ok(())
     }
@@ -280,10 +302,20 @@ impl Config {
             .map_or(0, |time| time.as_secs());
         let backup = path.with_extension(format!("no-valida-{seconds}.json"));
         let kept = match fs::rename(path, &backup) {
-            Ok(()) => format!("La anterior está en {}", backup.display()),
-            Err(error) => format!("No se pudo apartar la anterior: {error}"),
+            Ok(()) => tr!(
+                "La anterior está en {}",
+                "The previous one is in {}",
+                backup.display()
+            ),
+            Err(error) => tr!(
+                "No se pudo apartar la anterior: {error}",
+                "Could not set the previous one aside: {error}"
+            ),
         };
-        let warning = format!("No se pudo leer la configuración ({problem}). {kept}");
+        let warning = tr!(
+            "No se pudo leer la configuración ({problem}). {kept}",
+            "Could not read the configuration ({problem}). {kept}"
+        );
         (Self::default(), Some(warning))
     }
 
@@ -301,7 +333,13 @@ pub fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
     }
     fs::write(&temporary, text)
         .and_then(|()| fs::rename(&temporary, path))
-        .map_err(|error| format!("No se pudo guardar {}: {error}", path.display()))
+        .map_err(|error| {
+            tr!(
+                "No se pudo guardar {}: {error}",
+                "Could not save {}: {error}",
+                path.display()
+            )
+        })
 }
 
 #[cfg(test)]

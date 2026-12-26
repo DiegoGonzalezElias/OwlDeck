@@ -67,7 +67,10 @@ pub fn install(port: &str, report: impl FnMut(u8)) -> Result<(), String> {
             SerialPortType::UsbPort(usb) => Some(usb),
             _ => None,
         })
-        .ok_or("La placa ya no está conectada")?;
+        .ok_or(tr!(
+            "La placa ya no está conectada",
+            "The board is no longer connected"
+        ))?;
 
     let limit = Instant::now() + PORT_TIMEOUT;
     let serial = loop {
@@ -77,7 +80,10 @@ pub fn install(port: &str, report: impl FnMut(u8)) -> Result<(), String> {
         match result {
             Ok(serial) => break serial,
             Err(error) if Instant::now() > limit => {
-                return Err(format!("No se puede abrir {port}: {error}"));
+                return Err(tr!(
+                    "No se puede abrir {port}: {error}",
+                    "Could not open {port}: {error}"
+                ));
             }
             Err(_) => thread::sleep(Duration::from_millis(200)),
         }
@@ -91,14 +97,18 @@ pub fn install(port: &str, report: impl FnMut(u8)) -> Result<(), String> {
         START_BAUD,
     );
     let explain = |error: espflash::Error| {
-        format!("No se pudo instalar: {error}. Prueba a mantener pulsado BOOT al empezar.")
+        tr!(
+            "No se pudo instalar: {error}. Prueba a mantener pulsado BOOT al empezar.",
+            "Could not install: {error}. Try holding BOOT when it starts."
+        )
     };
     let mut flasher =
         Flasher::connect(connection, true, true, false, None, Some(BAUD)).map_err(explain)?;
     // Antes de escribir nada
     if flasher.chip() != Chip::Esp32 {
-        return Err(format!(
+        return Err(tr!(
             "El firmware es para ESP32, y esta placa es {}",
+            "The firmware is for ESP32, and this board is {}",
             flasher.chip()
         ));
     }

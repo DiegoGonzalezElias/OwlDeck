@@ -9,11 +9,11 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AppState, DeviceStatus, Live } from "./api";
 import App from "./App";
 import { EMPTY_CONTROL, type Config } from "./config";
-import { t } from "./i18n";
+import { setLanguage, t } from "./i18n";
 
 // MediaPipe necesita un navegador de verdad
 vi.mock("./gestures/recognizer", () => ({
@@ -38,6 +38,7 @@ const CONFIG: Config = {
     homeAssistant: "",
     plugins: {},
     customGestures: [],
+    language: "system",
     theme: "dark",
     accent: "",
     closeToTray: true,
@@ -108,6 +109,7 @@ function mockCore(changes: Partial<AppState> = {}, answers: Record<string, unkno
     hasHomeAssistantToken: false,
     canDetectApps: true,
     bundledFirmware: [0, 1, 0],
+    systemLanguage: "es",
     warning: null,
     autostart: false,
     ...changes,
@@ -125,6 +127,8 @@ function mockCore(changes: Partial<AppState> = {}, answers: Record<string, unkno
   const saved = () => calls.filter((c) => c.command === "save_config").at(-1)?.args.config;
   return { calls, saved: saved as () => Config | undefined };
 }
+
+beforeEach(() => setLanguage("es"));
 
 afterEach(async () => {
   cleanup();
@@ -355,6 +359,19 @@ test("un plugin enseña a dónde se conecta y hay que aprobarlo", async () => {
   expect(approve.checked).toBe(false);
   fireEvent.click(approve);
   await waitFor(() => expect(saved()?.settings.plugins.luz.approved).toBe("abc"));
+});
+
+test("el idioma cambia al momento y se guarda", async () => {
+  const { saved } = mockCore();
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Ajustes" }));
+  fireEvent.change(screen.getByLabelText("Idioma"), { target: { value: "en" } });
+  expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Gestures" })).toBeTruthy();
+  expect(document.documentElement.lang).toBe("en");
+  await waitFor(() => expect(saved()?.settings.language).toBe("en"));
+  fireEvent.change(screen.getByLabelText("Language"), { target: { value: "system" } });
+  expect(screen.getByRole("heading", { name: "Ajustes" })).toBeTruthy();
 });
 
 test("la primera vez guía hasta probar los controles, y solo una vez", async () => {

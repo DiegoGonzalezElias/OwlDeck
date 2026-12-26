@@ -42,18 +42,24 @@ pub fn send(request: &Request) -> Result<(), String> {
     if !has_type && serde_json::from_str::<serde_json::Value>(&request.body).is_ok() {
         builder = builder.header("Content-Type", "application/json");
     }
-    let prepared = builder
-        .body(request.body.clone())
-        .map_err(|error| format!("La petición no es válida: {error}"))?;
+    let prepared = builder.body(request.body.clone()).map_err(|error| {
+        tr!(
+            "La petición no es válida: {error}",
+            "The request is not valid: {error}"
+        )
+    })?;
     let host = prepared.uri().host().unwrap_or("?").to_string();
-    let response = agent
-        .run(prepared)
-        .map_err(|error| format!("No se pudo conectar con {host}: {error}"))?;
+    let response = agent.run(prepared).map_err(|error| {
+        tr!(
+            "No se pudo conectar con {host}: {error}",
+            "Could not connect to {host}: {error}"
+        )
+    })?;
     let status = response.status();
     if status.is_success() {
         Ok(())
     } else {
-        Err(format!("{host} respondió {status}"))
+        Err(tr!("{host} respondió {status}", "{host} replied {status}"))
     }
 }
 
@@ -71,13 +77,19 @@ pub fn home_assistant(
                 .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
     };
     if base.is_empty() || token.is_empty() {
-        return Err("Falta configurar Home Assistant en Ajustes".into());
+        return Err(tr!(
+            "Falta configurar Home Assistant en Ajustes",
+            "Home Assistant is not set up in Settings"
+        ));
     }
     let (domain, name) = service
         .trim()
         .split_once('.')
         .filter(|(domain, name)| is_name(domain) && is_name(name))
-        .ok_or("El servicio tiene que ser como «light.toggle»")?;
+        .ok_or(tr!(
+            "El servicio tiene que ser como «light.toggle»",
+            "The service must look like “light.toggle”"
+        ))?;
     let body = match entity.trim() {
         "" => serde_json::json!({}),
         entity => serde_json::json!({ "entity_id": entity }),

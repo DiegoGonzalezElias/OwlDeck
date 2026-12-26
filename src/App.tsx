@@ -40,7 +40,7 @@ import {
 } from "./config";
 import { DeckContext } from "./DeckContext";
 import { useGestures } from "./gestures/useGestures";
-import { t } from "./i18n";
+import { setLanguage, t } from "./i18n";
 import { useConfig } from "./useConfig";
 import { useShortcuts } from "./useShortcuts";
 import { useDevice } from "./useDevice";
@@ -52,7 +52,11 @@ export default function App() {
 
   useEffect(() => {
     appState()
-      .then(setInitial)
+      .then((state) => {
+        const { language } = state.config.settings;
+        setLanguage(language === "system" ? state.systemLanguage : language);
+        setInitial(state);
+      })
       .catch((error: unknown) => {
         console.error(error);
         setFailed(true);
@@ -360,6 +364,7 @@ function Main({ initial }: { initial: AppState }) {
             config={config}
             profile={position.profile}
             autostart={initial.autostart}
+            systemLanguage={initial.systemLanguage}
             hasObsPassword={initial.hasObsPassword}
             hasHomeAssistantToken={initial.hasHomeAssistantToken}
             onReloadPlugins={loadPlugins}

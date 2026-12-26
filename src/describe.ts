@@ -1,19 +1,19 @@
 import type { Action, Profile } from "./config";
 import { t } from "./i18n";
 
-const KEY_NAMES: Record<string, string> = {
+const keyNames = (): Record<string, string> => ({
   Control: "Ctrl",
-  Shift: "Mayús",
+  Shift: t.keys.shift,
   Meta: "Win",
-  Space: "Espacio",
+  Space: t.keys.space,
   ArrowUp: "↑",
   ArrowDown: "↓",
   ArrowLeft: "←",
   ArrowRight: "→",
-};
+});
 
 export const keysText = (keys: string[]) =>
-  keys.map((key) => KEY_NAMES[key] ?? (key.length === 1 ? key.toUpperCase() : key)).join(" + ");
+  keys.map((key) => keyNames()[key] ?? (key.length === 1 ? key.toUpperCase() : key)).join(" + ");
 
 /** Resumen de una acción en una línea. */
 export function describe(action: Action, profiles: Profile[] = []): string {

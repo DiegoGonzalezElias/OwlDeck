@@ -9,6 +9,7 @@ Un Stream Deck propio con un ESP32: app de escritorio para Windows y Linux que a
 - **Botones y rueda:** atajos, multimedia, texto, programas, webs, volumen, micrófono y secuencias. Con
   pulsación simple, doble y larga, perfiles, páginas y cambio de perfil según la aplicación activa.
 - **Teclas con dos estados:** cada pulsación alterna nombre, icono y acciones, y el LED indica cuál está activo.
+- **En español y en inglés:** sigue el idioma del sistema, o se elige en Ajustes.
 - **Edición cómoda:** arrastrar para cambiar teclas de sitio, copiar y pegar, deshacer y rehacer.
 - **LEDs con el estado real:** micrófono silenciado, OBS grabando, escena activa…
 - **Gestos** con la webcam o la cámara de la placa, también grabados por ti. La imagen no sale de tu equipo.

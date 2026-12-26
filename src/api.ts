@@ -1,6 +1,7 @@
 import { invoke, type Channel } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Action, Config, Position, Profile } from "./config";
+import type { Language } from "./i18n";
 
 // Los tipos deben coincidir con los de src-tauri/src.
 
@@ -15,6 +16,7 @@ export interface AppState {
   /** En Wayland no se puede saber qué aplicación está activa. */
   canDetectApps: boolean;
   bundledFirmware: [number, number, number];
+  systemLanguage: Language;
   warning: string | null;
   autostart: boolean;
 }

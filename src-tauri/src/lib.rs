@@ -1,3 +1,6 @@
+#[macro_use]
+mod language;
+
 mod actions;
 mod active_app;
 mod audio;
@@ -117,9 +120,8 @@ struct Deck {
     config_path: PathBuf,
     /// Aviso de que la configuración no se pudo leer.
     warning: Option<String>,
-    /// Opción de la bandeja para apagar la cámara. `None` si no hay bandeja: entonces, cerrar la
-    /// ventana tiene que cerrar la app.
-    tray_camera: Option<MenuItem<Wry>>,
+    /// `None` si no hay bandeja: entonces, cerrar la ventana tiene que cerrar la app.
+    tray: Option<Tray>,
 }
 
 /// Debe coincidir con `AppState` en `src/api.ts`.
@@ -136,6 +138,8 @@ struct AppState {
     /// Hay pistas sobre el sistema que la interfaz necesita.
     can_detect_apps: bool,
     bundled_firmware: [u8; 3],
+    /// El que se usa si se elige el del sistema.
+    system_language: &'static str,
     warning: Option<String>,
     autostart: bool,
 }
@@ -153,6 +157,7 @@ fn app_state(app: AppHandle, core: State<Deck>) -> Result<AppState, String> {
         has_obs_password: !core.credentials.obs_password().is_empty(),
         has_home_assistant_token: !core.credentials.get(HOME_ASSISTANT).is_empty(),
         bundled_firmware: flasher::VERSION,
+        system_language: language::system(),
         can_detect_apps: cfg!(windows) || std::env::var_os("WAYLAND_DISPLAY").is_none(),
         warning: core.warning.clone(),
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
@@ -160,13 +165,19 @@ fn app_state(app: AppHandle, core: State<Deck>) -> Result<AppState, String> {
 }
 
 #[tauri::command]
-fn save_config(core: State<Deck>, config: Config) -> Result<(), String> {
+fn save_config(app: AppHandle, core: State<Deck>, config: Config) -> Result<(), String> {
     config.validate()?;
     let mut current = core.config.lock().unwrap();
     config.save(&core.config_path)?;
     if current.settings.obs != config.settings.obs {
         core.obs
             .configure(config.settings.obs.clone(), core.credentials.obs_password());
+    }
+    if current.settings.language != config.settings.language {
+        language::set(&config.settings.language);
+        if let Some(tray) = &core.tray {
+            tray.translate(&app);
+        }
     }
     core.integrations.configure(config.settings.clone());
     *current = config.clone();
@@ -192,7 +203,7 @@ fn set_obs_password(core: State<Deck>, password: String) -> Result<(), String> {
 #[tauri::command]
 fn set_secret(core: State<Deck>, name: String, value: String) -> Result<(), String> {
     if name != HOME_ASSISTANT && !name.starts_with("plugin/") {
-        return Err("Secreto desconocido".into());
+        return Err(tr!("Secreto desconocido", "Unknown secret"));
     }
     core.credentials.set(&name, &value)
 }
@@ -262,7 +273,10 @@ fn start_board_camera(
     images: Channel<InvokeResponseBody>,
 ) -> Result<(), String> {
     if matches!(core.device.status(), Status::Connected { hello, .. } if !hello.camera) {
-        return Err("Esta placa no tiene cámara".into());
+        return Err(tr!(
+            "Esta placa no tiene cámara",
+            "This board has no camera"
+        ));
     }
     *core.board_video.lock().unwrap() = Some(images);
     core.device.send(BOARD_CAMERA);
@@ -281,14 +295,8 @@ fn stop_board_camera(core: State<Deck>) {
 /// Avisa en la bandeja de que hay una cámara encendida, aunque la ventana esté cerrada.
 #[tauri::command]
 fn camera_active(app: AppHandle, core: State<Deck>, active: bool) {
-    if let (Some(tray), Some(item)) = (app.tray_by_id(TRAY), &core.tray_camera) {
-        let text = if active {
-            "OwlDeck · cámara encendida"
-        } else {
-            "OwlDeck"
-        };
-        let _ = tray.set_tooltip(Some(text));
-        let _ = item.set_enabled(active);
+    if let Some(tray) = &core.tray {
+        tray.set_camera(&app, active);
     }
 }
 
@@ -317,7 +325,10 @@ fn export_profile(app: AppHandle, core: State<Deck>, id: String) -> Result<bool,
         .profiles
         .iter()
         .find(|profile| profile.id == id)
-        .ok_or("El perfil ya no existe")?;
+        .ok_or(tr!(
+            "El perfil ya no existe",
+            "The profile no longer exists"
+        ))?;
     let chosen = app
         .dialog()
         .file()
@@ -345,7 +356,7 @@ fn export_log(app: AppHandle) -> Result<bool, String> {
         .dialog()
         .file()
         .set_file_name("owldeck.log")
-        .add_filter("Registro", &["log", "txt"])
+        .add_filter(tr!("Registro", "Log"), &["log", "txt"])
         .blocking_save_file();
     let Some(path) = chosen.and_then(|path| path.into_path().ok()) else {
         return Ok(false);
@@ -395,7 +406,7 @@ fn safe_file_name(name: &str) -> String {
         })
         .collect();
     if name.trim().is_empty() {
-        "perfil".into()
+        tr!("perfil", "profile")
     } else {
         name
     }
@@ -409,15 +420,50 @@ fn show_window(app: &AppHandle) {
     }
 }
 
-fn create_tray(app: &AppHandle) -> tauri::Result<MenuItem<Wry>> {
-    let camera = MenuItemBuilder::with_id("camera", "Apagar la cámara")
-        .enabled(false)
-        .build(app)?;
+struct Tray {
+    open: MenuItem<Wry>,
+    /// Apaga la cámara; solo se puede usar con ella encendida.
+    camera: MenuItem<Wry>,
+    quit: MenuItem<Wry>,
+}
+
+impl Tray {
+    /// Textos en el idioma activo.
+    fn translate(&self, app: &AppHandle) {
+        let _ = self.open.set_text(tr!("Abrir OwlDeck", "Open OwlDeck"));
+        let _ = self
+            .camera
+            .set_text(tr!("Apagar la cámara", "Turn off the camera"));
+        let _ = self.quit.set_text(tr!("Salir", "Quit"));
+        self.set_camera(app, self.camera.is_enabled().unwrap_or(false));
+    }
+
+    fn set_camera(&self, app: &AppHandle, active: bool) {
+        let _ = self.camera.set_enabled(active);
+        if let Some(icon) = app.tray_by_id(TRAY) {
+            let text = if active {
+                tr!("OwlDeck · cámara encendida", "OwlDeck · camera on")
+            } else {
+                "OwlDeck".into()
+            };
+            let _ = icon.set_tooltip(Some(text));
+        }
+    }
+}
+
+fn create_tray(app: &AppHandle) -> tauri::Result<Tray> {
+    let item = |id| MenuItemBuilder::with_id(id, "").build(app);
+    let items = Tray {
+        open: item("open")?,
+        camera: item("camera")?,
+        quit: item("quit")?,
+    };
+    items.camera.set_enabled(false)?;
     let menu = MenuBuilder::new(app)
-        .item(&MenuItemBuilder::with_id("open", "Abrir OwlDeck").build(app)?)
-        .item(&camera)
+        .item(&items.open)
+        .item(&items.camera)
         .separator()
-        .item(&MenuItemBuilder::with_id("quit", "Salir").build(app)?)
+        .item(&items.quit)
         .build()?;
     let mut tray = TrayIconBuilder::with_id(TRAY)
         .tooltip("OwlDeck")
@@ -445,7 +491,8 @@ fn create_tray(app: &AppHandle) -> tauri::Result<MenuItem<Wry>> {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
-    Ok(camera)
+    items.translate(app);
+    Ok(items)
 }
 
 fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
@@ -456,7 +503,9 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     log::start(&folder.join("registro"));
     let config_path = folder.join("config.json");
     let state_path = folder.join("perfil.txt");
+    language::set("system"); // para lo que diga o cree la carga
     let (config, warning) = Config::load(&config_path);
+    language::set(&config.settings.language);
     if let Some(warning) = &warning {
         log::write(warning);
     }
@@ -538,10 +587,10 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
 
     let monitor = Monitor::start(engine.clone());
 
-    let tray_camera = create_tray(app)
+    let tray = create_tray(app)
         .inspect_err(|error| log::write(&format!("Sin icono en la bandeja: {error}")))
         .ok();
-    let has_tray = tray_camera.is_some();
+    let has_tray = tray.is_some();
     app.manage(Deck {
         device,
         engine,
@@ -552,7 +601,7 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         config: Mutex::new(config),
         config_path,
         warning,
-        tray_camera,
+        tray,
         board_video,
     });
     if !has_tray || !std::env::args().any(|argument| argument == HIDDEN) {
@@ -579,8 +628,7 @@ pub fn run() {
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let core = window.state::<Deck>();
-                if core.tray_camera.is_some() && core.config.lock().unwrap().settings.close_to_tray
-                {
+                if core.tray.is_some() && core.config.lock().unwrap().settings.close_to_tray {
                     api.prevent_close();
                     let _ = window.hide();
                 }
