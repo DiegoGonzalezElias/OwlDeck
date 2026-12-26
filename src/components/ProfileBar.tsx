@@ -1,5 +1,5 @@
 import { Copy, Pencil, Plus, X } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { recentApps } from "../api";
 import {
   findPage,
@@ -8,6 +8,7 @@ import {
   updateProfile,
   withNewIds,
   type Config,
+  type Page,
   type Position,
   type Profile,
 } from "../config";
@@ -23,6 +24,13 @@ interface Props {
 
 const firstPage = (profile: Profile) => ({ profile: profile.id, page: profile.pages[0].id });
 
+/** «Página 2», o el primer número que no esté cogido. */
+function freeName(pages: Page[]): string {
+  let number = pages.length + 1;
+  while (pages.some(({ name }) => name === `${t.profiles.page} ${number}`)) number++;
+  return `${t.profiles.page} ${number}`;
+}
+
 /** Elegir o añadir el perfil y la página. */
 export function ProfileBar({
   config,
@@ -34,6 +42,13 @@ export function ProfileBar({
 }: Props & { editing: boolean; onEdit: () => void }) {
   const profile = findProfile(config, position);
   const page = findPage(config, position);
+
+  const removePage = () => {
+    const index = profile.pages.indexOf(page);
+    const pages = profile.pages.toSpliced(index, 1);
+    onUpdate((config) => updateProfile(config, { ...profile, pages }));
+    void onMove({ profile: profile.id, page: pages[Math.max(0, index - 1)].id });
+  };
 
   return (
     <div className="profiles">
@@ -76,19 +91,24 @@ export function ProfileBar({
 
       <div className="tabs">
         {profile.pages.map(({ id, name }) => (
-          <button
-            type="button"
-            key={id}
-            aria-pressed={id === page.id}
-            onClick={() => void onMove({ profile: profile.id, page: id })}
-          >
-            {name}
-          </button>
+          <Fragment key={id}>
+            <button
+              type="button"
+              aria-pressed={id === page.id}
+              onClick={() => void onMove({ profile: profile.id, page: id })}
+            >
+              {name}
+            </button>
+            {/* Siempre tiene que quedar una */}
+            {id === page.id && profile.pages.length > 1 && (
+              <ConfirmButton iconOnly label={t.profiles.removePage} onConfirm={removePage} />
+            )}
+          </Fragment>
         ))}
         <button
           type="button"
           onClick={() => {
-            const added = newPage(`${t.profiles.page} ${profile.pages.length + 1}`);
+            const added = newPage(freeName(profile.pages));
             onUpdate((config) =>
               updateProfile(config, { ...profile, pages: [...profile.pages, added] }),
             );
@@ -129,12 +149,6 @@ export function ProfileEditor({
     const profiles = config.profiles.filter(({ id }) => id !== profile.id);
     onUpdate((config) => ({ ...config, profiles }));
     void onMove(firstPage(profiles[0]));
-  };
-
-  const removePage = () => {
-    const pages = profile.pages.filter(({ id }) => id !== page.id);
-    change({ ...profile, pages });
-    void onMove({ profile: profile.id, page: pages[0].id });
   };
 
   return (
@@ -202,11 +216,6 @@ export function ProfileEditor({
             }
           />
         </label>
-        {profile.pages.length > 1 && (
-          <div>
-            <ConfirmButton label={t.profiles.removePage} onConfirm={removePage} />
-          </div>
-        )}
       </div>
 
       <div className="row group">

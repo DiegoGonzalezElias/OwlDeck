@@ -627,6 +627,14 @@ footer.narrow {
   color: var(--text);
 }
 
+.tabs button.danger {
+  color: var(--bad);
+}
+
+.tabs button[aria-label] {
+  padding: 0 0.6rem;
+}
+
 .tabs button[aria-pressed="true"] {
   color: var(--text);
   border-color: var(--accent-text);

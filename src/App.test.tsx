@@ -203,6 +203,27 @@ test("una página nueva se guarda y se abre, y sigue lo que haga la placa", asyn
   expect(screen.getByRole("button", { name: page.name }).getAttribute("aria-pressed")).toBe("true");
 });
 
+test("se puede eliminar la página abierta si hay más, confirmándolo", async () => {
+  const [profile] = CONFIG.profiles;
+  const second = { id: "dos", name: "Página 2", controls: {} };
+  const config = {
+    ...CONFIG,
+    profiles: [{ ...profile, pages: [...profile.pages, second] }],
+  };
+  const live = { ...LIVE, position: { profile: "general", page: "dos" } };
+  const { calls, saved } = mockCore({ config, live });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: t.profiles.removePage }));
+  expect(screen.getByRole("button", { name: "Página 2" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: new RegExp(t.profiles.removePage) }));
+  await waitFor(() =>
+    expect(saved()?.profiles[0].pages.map(({ id }) => id)).toEqual(["principal"]),
+  );
+  expect(calls.find((c) => c.command === "go_to")?.args.page).toBe("principal");
+  // La última no se puede eliminar
+  expect(screen.queryByRole("button", { name: t.profiles.removePage })).toBeNull();
+});
+
 test("el LED de la pantalla sigue al de la placa", async () => {
   mockCore();
   render(<App />);
