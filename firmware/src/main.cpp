@@ -7,9 +7,10 @@
 #include "pins.h"
 
 static bool cameraReady = false;
+static bool cameraJpeg = false;  // false: el sensor no comprime y lo hace el ESP32
 static int buttonRaw = -1, buttonState = -1;  // -1 = ninguno
 static uint32_t buttonTime = 0, reportTime = 0;
-static volatile uint32_t frames = 0, frameBytes = 0;  // los escribe cameraTask
+static volatile uint32_t frames = 0, frameBytes = 0, encodeMs = 0;  // los escribe cameraTask
 static uint32_t touchBase[TOUCH_COUNT];
 
 static void setLed(int i, bool on) {
@@ -22,7 +23,7 @@ static int decodeButton(int mv) {
   return -1;
 }
 
-static bool startCamera() {
+static bool startCamera(pixformat_t format) {
   camera_config_t c = {};
   c.ledc_channel = LEDC_CHANNEL_0;
   c.ledc_timer = LEDC_TIMER_0;
@@ -43,7 +44,7 @@ static bool startCamera() {
   c.pin_d6 = CAM_D6;
   c.pin_d7 = CAM_D7;
   c.xclk_freq_hz = 20000000;
-  c.pixel_format = PIXFORMAT_JPEG;
+  c.pixel_format = format;
   c.frame_size = FRAMESIZE_QVGA;
   c.jpeg_quality = 12;
   c.fb_count = 2;
@@ -57,7 +58,16 @@ static void cameraTask(void*) {
   for (;;) {
     camera_fb_t* fb = esp_camera_fb_get();
     if (fb) {
-      frameBytes = fb->len;
+      if (cameraJpeg) {
+        frameBytes = fb->len;
+      } else {
+        const uint32_t start = millis();
+        uint8_t* jpeg = nullptr;
+        size_t size = 0;
+        frameBytes = frame2jpg(fb, 60, &jpeg, &size) ? size : 0;
+        free(jpeg);
+        encodeMs = millis() - start;
+      }
       frames = frames + 1;
       esp_camera_fb_return(fb);
     }
@@ -86,9 +96,18 @@ void setup() {
     touchBase[i] = sum / 20;
   }
 
-  cameraReady = startCamera();
-  Serial.println(cameraReady ? "Camara: OK" : "Camara: no detectada");
-  if (cameraReady) xTaskCreatePinnedToCore(cameraTask, "camara", 4096, nullptr, 1, nullptr, 0);
+  // No todas las unidades del kit llevan un sensor con compresión JPEG
+  cameraReady = cameraJpeg = startCamera(PIXFORMAT_JPEG);
+  if (!cameraReady) cameraReady = startCamera(PIXFORMAT_RGB565);
+  if (cameraReady) {
+    const sensor_id_t& id = esp_camera_sensor_get()->id;
+    const camera_sensor_info_t* info = esp_camera_sensor_get_info(&esp_camera_sensor_get()->id);
+    Serial.printf("Camara: %s (0x%04x), JPEG %s\n", info ? info->name : "desconocida", id.PID,
+                  cameraJpeg ? "del sensor" : "por software");
+  } else {
+    Serial.println("Camara: no detectada");
+  }
+  if (cameraReady) xTaskCreatePinnedToCore(cameraTask, "camara", 8192, nullptr, 1, nullptr, 0);
 }
 
 void loop() {
@@ -121,8 +140,9 @@ void loop() {
                     v < touchBase[i] * 7 / 10 ? " TOCADA" : "");
     }
     if (cameraReady)
-      Serial.printf("  camara=%.1f fps, %u bytes", (total - lastFrames) * 1000.0f / elapsed,
-                    (unsigned)frameBytes);
+      Serial.printf("  camara=%.1f fps, %u bytes, %u ms en comprimir",
+                    (total - lastFrames) * 1000.0f / elapsed, (unsigned)frameBytes,
+                    (unsigned)encodeMs);
     Serial.println();
     lastFrames = total;
   }

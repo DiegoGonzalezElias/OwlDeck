@@ -16,7 +16,7 @@ Tamaños orientativos: **S** pequeño, **M** medio, **L** grande.
 | Tecla táctil (cable + aluminio) | 2 | Teclas extra o cambio de página |
 | Potenciómetro | 1 | Volumen, zoom, scroll, brillo |
 | LED de 5 mm | 4, uno por botón | **Estado real** (micro silenciado, OBS grabando), no solo "pulsado" |
-| Cámara OV2640 / OV3660 | 1 | Gestos de la mano |
+| Cámara GC0308 | 1 | Gestos de la mano. No comprime en JPEG: lo hace el ESP32 |
 | LED RGB, zumbador, LDR | 1 de cada | Opcionales: estado global, avisos, brillo automático |
 
 No hay pantallas en las teclas: los iconos se ven en la app. Una pantalla sería una ampliación futura.
@@ -36,7 +36,7 @@ La cámara tiene sus pines fijos en la placa: GPIO 4, 5, 18, 19, 21, 22, 23, 25,
 | LED 3 | 21 | **12** | GPIO → 220 Ω → LED → GND. Nunca a 3,3 V: impediría arrancar |
 | LED 4 (rojo) | 22 | **0** | **Al revés:** 3,3 V → 220 Ω → LED → GPIO. Se enciende a nivel bajo |
 
-Es una propuesta: hay que validarla en la protoboard antes de darla por definitiva.
+Validada en la protoboard, salvo las táctiles, que de momento no se montan: GPIO13 y GPIO14 quedan libres.
 
 **Escalera de botones** (pull-up de 10 kΩ entre GPIO 32 y 3,3 V; usa 6 de las 10 resistencias de 10 kΩ del kit):
 
@@ -53,7 +53,7 @@ A tener en cuenta:
 - **La ranura microSD debe estar vacía:** usa los GPIO 2, 14 y 15.
 - **GPIO 0 es también el botón BOOT:** el firmware debe configurarlo como salida *open-drain*, para no provocar un cortocircuito si se pulsa BOOT. El LED 4 puede encenderse al flashear.
 - **Dos botones físicos a la vez no se distinguen bien.** Para combinaciones se usa una tecla táctil como modificador: táctil + botón sí funciona.
-- **No quedan pines libres.** El LED RGB, el zumbador, la LDR o una pantalla necesitarán sustituir algún control, o un expansor I²C (por ejemplo, un MCP23017). El expansor ocupa dos pines: habría que mover a él los botones y LEDs para liberarlos.
+- **Con las táctiles montadas no quedan pines libres.** El LED RGB, el zumbador, la LDR o una pantalla necesitarán sustituir algún control, o un expansor I²C (por ejemplo, un MCP23017). El expansor ocupa dos pines: habría que mover a él los botones y LEDs para liberarlos.
 
 ## 2. Decisiones de arquitectura
 
@@ -101,7 +101,7 @@ OwlDeck/
 - [x] CI que compile en Windows y Ubuntu 24.04 LTS desde el primer día.
 - [ ] Preparar una máquina virtual con Ubuntu LTS: la CI compila, pero no prueba teclado, bandeja ni puerto serie.
 - [x] Elegir licencia: GPL-3.0-or-later.
-- [ ] **Prueba 0, montaje:** comprobar los pines nuevos en la protoboard: arranque, flasheo, lectura de los 4 botones y cámara funcionando a la vez.
+- [x] **Prueba 0, montaje:** comprobar los pines nuevos en la protoboard: arranque, flasheo, lectura de los 4 botones y cámara funcionando a la vez. [Resultados](docs/prueba-0-montaje.md).
 - [ ] **Prueba 1, vídeo:** enviar JPEG QVGA por serie y medir fps y pérdidas.
 - [ ] **Prueba 2, gestos:** ejecutar MediaPipe en WebView2 y WebKitGTK, también con la ventana oculta en la bandeja. En curso: [resultados](docs/prueba-2-gestos.md).
 - [ ] **Prueba 3, teclado:** simular F13-F24, multimedia y texto con `ñ` y tildes en Windows y en Ubuntu LTS con GNOME sobre Wayland. En curso: [resultados](docs/prueba-3-teclado.md).
@@ -181,6 +181,7 @@ Conexión inalámbrica (WiFi o BLE), pantalla OLED/TFT, encoder rotatorio, vario
 | La webcam falla dentro de WebKitGTK (Linux) | Alto | Capturar desde Rust y pasar los fotogramas a la interfaz, como con la cámara del ESP32 |
 | MediaPipe va lento o se pausa con la ventana oculta | Alto | Prueba 2; alternativa: inferencia en Rust con ONNX Runtime |
 | Simular teclas en Wayland es inestable | Alto | Capa intercambiable: `enigo` en Windows y `uinput` como candidato en Ubuntu, con su regla udev |
+| La cámara GC0308 no comprime en JPEG | Medio | Por software da 6-7 fps a 320x240. Probar grises, menos resolución o más compresión; alternativa: webcam del PC |
 | El puerto serie limita el vídeo | Medio | A 921 600 baudios caben unos 92 KB/s: con JPEG de 8 KB, 11 fps como máximo teórico. Si no basta, WiFi |
 | Linux no da acceso al puerto | Medio | Regla udev o grupo `dialout`, y detectar conflictos con `brltty` |
 | Un perfil importado ejecuta comandos peligrosos | Medio | Mostrar sus acciones y pedir confirmación antes de activarlo |

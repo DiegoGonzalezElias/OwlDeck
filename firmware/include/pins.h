@@ -4,8 +4,9 @@
 // Los 4 botones comparten un pin (escalera de resistencias)
 constexpr int PIN_BUTTONS = 32;
 constexpr int BUTTON_COUNT = 4;
-// Límite superior de cada botón, en mV (valores teóricos: 0 / 1100 / 1650 / 2200)
-constexpr int BUTTON_MAX_MV[BUTTON_COUNT] = {550, 1375, 1925, 2700};
+// Límite superior de cada botón, en mV: punto medio entre lo medido en la placa
+// (142 / 1150 / 1710 / 2270, y 3124 sin pulsar)
+constexpr int BUTTON_MAX_MV[BUTTON_COUNT] = {650, 1430, 1990, 2700};
 
 constexpr int PIN_WHEEL = 33;
 
