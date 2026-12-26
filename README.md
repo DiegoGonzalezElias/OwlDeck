@@ -1,8 +1,22 @@
 # OwlDeck
 
-Un Stream Deck propio con un ESP32: app de escritorio para Windows y Linux que asigna acciones a botones, teclas táctiles, rueda y gestos de la mano.
+Un Stream Deck propio con un ESP32: app de escritorio para Windows y Linux que asigna acciones a botones, una rueda y gestos de la mano.
 
-> En desarrollo. Ver el [roadmap](ROADMAP.md).
+> En desarrollo: probado en Windows, sin probar todavía en Linux. Ver el [roadmap](ROADMAP.md).
+
+- **Botones y rueda:** atajos, multimedia, texto, programas, webs, volumen, micrófono y secuencias. Con
+  pulsación simple, doble y larga, perfiles, páginas y cambio de perfil según la aplicación activa.
+- **LEDs con el estado real:** micrófono silenciado, OBS grabando, escena activa…
+- **Gestos** con la webcam o la cámara de la placa, también grabados por ti. La imagen no sale de tu equipo.
+- **Integraciones:** OBS, Home Assistant, webhooks y [plugins](docs/plugins.md).
+
+Para montarlo: [guía de montaje](docs/montaje.md). El firmware se instala desde la propia app.
+
+## Limitaciones en Linux
+
+En Wayland, el sistema no deja saber qué aplicación está activa y puede bloquear las teclas simuladas o pedir
+permiso. Con X11 no hay esas restricciones. Si la app no puede abrir la placa, añade tu usuario al grupo
+`dialout`; el paquete `.deb` ya lo resuelve con una regla de udev.
 
 ## Desarrollo
 
@@ -31,11 +45,19 @@ cargo test
 
 ## Firmware
 
-Requiere [PlatformIO](https://platformio.org). El cableado está en el [roadmap](ROADMAP.md#1-qué-hardware-tenemos) y los mensajes, en el [protocolo](docs/protocolo.md).
+Requiere [PlatformIO](https://platformio.org). Los mensajes están en el [protocolo](docs/protocolo.md).
 
 ```sh
 pio run -d firmware -t upload
 ```
+
+La app lleva dentro el firmware ya compilado, en `src-tauri/firmware`. Después de cambiarlo hay que subir su
+versión en `protocol.h` y `flasher.rs`, y ejecutar `npm run firmware`.
+
+## Publicar una versión
+
+Sube la versión en `package.json`, `src-tauri/Cargo.toml` y `src-tauri/tauri.conf.json`, y crea una etiqueta
+`v1.2.3`. Un flujo de GitHub compila los instaladores y prepara una publicación en borrador.
 
 ## Licencia
 

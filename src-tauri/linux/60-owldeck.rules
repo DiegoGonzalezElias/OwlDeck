@@ -1,0 +1,5 @@
+# Permite usar la placa sin ser root: CH340, CP210x, FTDI y Espressif
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", TAG+="uaccess"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", TAG+="uaccess"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", TAG+="uaccess"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="303a", TAG+="uaccess"

@@ -3,7 +3,7 @@
 //! `Core` es lógica pura (recibe la hora y devuelve efectos), para poder probarla sin hilos.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     time::{Duration, Instant},
 };
 
@@ -20,6 +20,9 @@ pub const LONG_PRESS: Duration = Duration::from_millis(500);
 pub const DOUBLE_PRESS: Duration = Duration::from_millis(300);
 /// Recorrido de la rueda que cuenta como un paso.
 const WHEEL_STEP: i32 = 50;
+/// Lo que hay que girarla tras conectar para que empiece a mandar en el volumen. La placa repite su
+/// posición al conectar, y el ruido la mueve un poco: sin esto, el volumen saltaría solo.
+const WHEEL_START: i32 = 25;
 /// Lo que cambia el volumen con cada paso del pellizco.
 const PINCH_VOLUME: i32 = 4;
 const MAX_REPEAT: usize = 20;
@@ -90,6 +93,8 @@ pub struct Core {
     /// Lo último enviado a la placa; `None` si no se sabe.
     leds: Vec<Option<bool>>,
     wheels: HashMap<u8, i32>,
+    /// Ruedas que ya se han girado desde que se conectó la placa.
+    turned: HashSet<u8>,
 }
 
 impl Core {
@@ -108,6 +113,7 @@ impl Core {
             buttons: vec![],
             leds: vec![],
             wheels: HashMap::new(),
+            turned: HashSet::new(),
         };
         core.position.profile = profile.unwrap_or_default().into();
         core.fix_position();
@@ -123,6 +129,7 @@ impl Core {
     pub fn connected(&mut self, buttons: u8, leds: u8) -> Vec<Effect> {
         self.pressing.clear();
         self.wheels.clear();
+        self.turned.clear();
         self.buttons = vec![false; buttons.into()];
         self.leds = vec![None; leds.into()];
         self.refresh_leds()
@@ -389,6 +396,9 @@ impl Core {
             self.wheels.insert(index, position);
             return vec![];
         };
+        if (position - last).abs() >= WHEEL_START {
+            self.turned.insert(index);
+        }
         let wheel = self
             .page()
             .controls
@@ -396,6 +406,9 @@ impl Core {
             .map(|control| control.wheel.clone())
             .unwrap_or_default();
         let Wheel::Steps { up, down } = wheel else {
+            if !self.turned.contains(&index) {
+                return vec![];
+            }
             self.wheels.insert(index, position);
             return match wheel {
                 Wheel::Volume => vec![Effect::SetVolume(position as f32 / f32::from(WHEEL_MAX))],
@@ -589,6 +602,10 @@ mod tests {
         });
         let t = Instant::now();
         assert_eq!(core.input(wheel(900), t), []);
+        // La placa repite la posición, y hay algo de ruido
+        for position in [900, 910, 890, 905] {
+            assert_eq!(core.input(wheel(position), t), []);
+        }
         assert_eq!(core.input(wheel(250), t), [Effect::SetVolume(0.25)]);
         core.connected(4, 0);
         assert_eq!(core.input(wheel(700), t), []);

@@ -61,6 +61,27 @@ pub enum Event {
     Error(String),
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct UsbPort {
+    pub port: String,
+    pub name: String,
+}
+
+/// Puertos en los que puede haber una placa.
+pub fn usb_ports() -> Vec<UsbPort> {
+    serialport::available_ports()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|port| match port.port_type {
+            SerialPortType::UsbPort(usb) if USB_VENDORS.contains(&usb.vid) => Some(UsbPort {
+                port: port.port_name,
+                name: usb.product.unwrap_or_default(),
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
 trait Link: Read + Write + Send {}
 impl<T: Read + Write + Send> Link for T {}
 
@@ -75,14 +96,7 @@ impl Source {
         match self {
             Self::Simulator(board) if board.is_unplugged() => vec![],
             Self::Simulator(_) => vec!["simulada".into()],
-            Self::Serial => serialport::available_ports()
-                .unwrap_or_default()
-                .into_iter()
-                .filter(|port| {
-                    matches!(&port.port_type, SerialPortType::UsbPort(usb) if USB_VENDORS.contains(&usb.vid))
-                })
-                .map(|port| port.port_name)
-                .collect(),
+            Self::Serial => usb_ports().into_iter().map(|port| port.port).collect(),
         }
     }
 
@@ -154,7 +168,7 @@ impl Device {
         let _ = self.outgoing.send(message);
     }
 
-    #[allow(dead_code)] // lo usará el instalador de firmware
+    /// Suelta el puerto (en unos instantes) y no busca placas hasta quitar la pausa.
     pub fn set_paused(&self, paused: bool) {
         *self.shared.paused.lock().unwrap() = paused;
     }

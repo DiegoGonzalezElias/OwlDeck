@@ -265,7 +265,13 @@ static void readWheel(bool force) {
   }
 }
 
+extern "C" const char firmwareMark[];
+__attribute__((used)) const char firmwareMark[] = FIRMWARE_MARK;
+
 void setup() {
+  // Leerla evita que el enlazador la descarte
+  if (*const_cast<const volatile char*>(firmwareMark) == 0) return;
+
   for (int i = 0; i < LED_COUNT; i++) {
     pinMode(PIN_LED[i], i == LED_INVERTED ? OUTPUT_OPEN_DRAIN : OUTPUT);
     setLed(i, false);

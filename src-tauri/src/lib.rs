@@ -5,6 +5,7 @@ mod config;
 mod credentials;
 mod device;
 mod engine;
+mod flasher;
 mod http;
 mod import;
 mod integrations;
@@ -38,7 +39,7 @@ use tauri_plugin_dialog::DialogExt;
 use actions::Action;
 use config::Config;
 use credentials::Credentials;
-use device::{Device, Event, Status};
+use device::{Device, Event, Status, UsbPort};
 use engine::Core;
 use import::Imported;
 use integrations::{HOME_ASSISTANT, Integrations};
@@ -92,6 +93,7 @@ struct AppState {
     has_home_assistant_token: bool,
     /// Hay pistas sobre el sistema que la interfaz necesita.
     can_detect_apps: bool,
+    bundled_firmware: [u8; 3],
     warning: Option<String>,
     autostart: bool,
 }
@@ -108,6 +110,7 @@ fn app_state(app: AppHandle, core: State<Deck>) -> Result<AppState, String> {
         live: live.recv().map_err(|error| error.to_string())?,
         has_obs_password: !core.credentials.obs_password().is_empty(),
         has_home_assistant_token: !core.credentials.get(HOME_ASSISTANT).is_empty(),
+        bundled_firmware: flasher::VERSION,
         can_detect_apps: cfg!(windows) || std::env::var_os("WAYLAND_DISPLAY").is_none(),
         warning: core.warning.clone(),
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
@@ -169,6 +172,25 @@ fn open_plugins_folder(core: State<Deck>) -> Result<(), String> {
 #[tauri::command]
 fn recent_apps(core: State<Deck>) -> Vec<String> {
     core.monitor.recent_apps()
+}
+
+#[tauri::command]
+fn usb_ports() -> Vec<UsbPort> {
+    device::usb_ports()
+}
+
+/// Sustituye lo que haya en la placa por el firmware incluido. El avance llega de 0 a 100.
+#[tauri::command(async)]
+fn install_firmware(core: State<Deck>, port: String, progress: Channel<u8>) -> Result<(), String> {
+    let mut last = None;
+    core.device.set_paused(true);
+    let result = flasher::install(&port, |percent| {
+        if last.replace(percent) != Some(percent) {
+            let _ = progress.send(percent);
+        }
+    });
+    core.device.set_paused(false);
+    result
 }
 
 #[tauri::command]
@@ -486,6 +508,8 @@ pub fn run() {
             save_config,
             go_to,
             run_actions,
+            usb_ports,
+            install_firmware,
             gesture,
             pinch,
             gesture_armed,

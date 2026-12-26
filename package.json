@@ -10,6 +10,7 @@
     "tauri": "tauri",
     "test": "vitest run",
     "lint": "eslint .",
+    "firmware": "node scripts/firmware.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

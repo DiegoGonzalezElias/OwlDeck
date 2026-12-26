@@ -28,6 +28,8 @@ pub struct Config {
 pub struct Settings {
     /// Al cerrar la ventana, seguir en la bandeja.
     pub close_to_tray: bool,
+    /// Ya se ha pasado por el asistente inicial.
+    pub setup_done: bool,
     pub obs: obs::Settings,
     pub gestures: GestureSettings,
     /// Dirección de Home Assistant; vacía si no se usa.
@@ -91,6 +93,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             close_to_tray: true,
+            setup_done: false,
             obs: obs::Settings::default(),
             gestures: GestureSettings::default(),
             home_assistant: String::new(),

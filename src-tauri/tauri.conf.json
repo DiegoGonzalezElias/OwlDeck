@@ -35,6 +35,16 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "license": "GPL-3.0-or-later"
+    "license": "GPL-3.0-or-later",
+    "licenseFile": "../LICENSE",
+    "category": "Utility",
+    "shortDescription": "Un Stream Deck propio con un ESP32",
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/lib/udev/rules.d/60-owldeck.rules": "linux/60-owldeck.rules"
+        }
+      }
+    }
   }
 }

@@ -14,6 +14,7 @@ export interface AppState {
   hasHomeAssistantToken: boolean;
   /** En Wayland no se puede saber qué aplicación está activa. */
   canDetectApps: boolean;
+  bundledFirmware: [number, number, number];
   warning: string | null;
   autostart: boolean;
 }
@@ -102,6 +103,9 @@ export const setSecret = (name: string, value: string) =>
   invoke<void>("set_secret", { name, value });
 export const installedPlugins = () => invoke<InstalledPlugins>("plugins");
 export const openPluginsFolder = () => invoke<void>("open_plugins_folder");
+export const usbPorts = () => invoke<{ port: string; name: string }[]>("usb_ports");
+export const installFirmware = (port: string, progress: Channel<number>) =>
+  invoke<void>("install_firmware", { port, progress });
 export const recentApps = () => invoke<string[]>("recent_apps");
 export const setAutostart = (enabled: boolean) => invoke<void>("set_autostart", { enabled });
 export const exportProfile = (id: string) => invoke<boolean>("export_profile", { id });

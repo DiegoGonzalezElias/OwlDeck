@@ -92,6 +92,7 @@ export interface ObsSettings {
 
 export interface Settings {
   closeToTray: boolean;
+  setupDone: boolean;
   obs: ObsSettings;
   gestures: GestureSettings;
   /** Dirección; vacía si no se usa. */

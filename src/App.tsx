@@ -13,6 +13,7 @@ import { DeckView } from "./components/DeckView";
 import { GesturesView } from "./components/GesturesView";
 import { ProfileBar } from "./components/ProfileBar";
 import { SettingsView } from "./components/SettingsView";
+import { SetupView } from "./components/SetupView";
 import {
   EMPTY_CONTROL,
   findPage,
@@ -49,10 +50,10 @@ export default function App() {
   );
 }
 
-type View = keyof typeof t.nav;
+type View = keyof typeof t.nav | "setup";
 
 function Main({ initial }: { initial: AppState }) {
-  const [view, setView] = useState<View>("deck");
+  const [view, setView] = useState<View>(initial.config.settings.setupDone ? "deck" : "setup");
   const [selected, setSelected] = useState<string | null>(null);
   const [notice, setNotice] = useState(initial.warning);
   const showError = useCallback((error: unknown) => setNotice(String(error)), []);
@@ -125,7 +126,7 @@ function Main({ initial }: { initial: AppState }) {
         <header>
           <h1>🦉 OwlDeck</h1>
           <nav>
-            {(Object.keys(t.nav) as View[]).map((name) => (
+            {(Object.keys(t.nav) as (keyof typeof t.nav)[]).map((name) => (
               <button
                 type="button"
                 key={name}
@@ -226,6 +227,24 @@ function Main({ initial }: { initial: AppState }) {
           </main>
         )}
 
+        {view === "setup" && (
+          <main>
+            <SetupView
+              status={status}
+              pressed={pressed}
+              wheel={wheel}
+              bundled={initial.bundledFirmware}
+              onDone={() => {
+                update((config) => ({
+                  ...config,
+                  settings: { ...config.settings, setupDone: true },
+                }));
+                setView("deck");
+              }}
+            />
+          </main>
+        )}
+
         {view === "settings" && (
           <main>
             <SettingsView
@@ -235,6 +254,7 @@ function Main({ initial }: { initial: AppState }) {
               hasObsPassword={initial.hasObsPassword}
               hasHomeAssistantToken={initial.hasHomeAssistantToken}
               onReloadPlugins={loadPlugins}
+              onSetup={() => setView("setup")}
               onSettings={(settings) => update((config) => ({ ...config, settings }))}
               onImport={(profile) => {
                 update((config) => ({ ...config, profiles: [...config.profiles, profile] }));

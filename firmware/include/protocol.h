@@ -9,6 +9,8 @@
 
 constexpr uint8_t PROTOCOL_VERSION = 1;
 constexpr uint8_t FIRMWARE_VERSION[3] = {0, 1, 0};
+// Marca dentro del programa: la app comprueba con ella que incluye esta versión
+#define FIRMWARE_MARK "owldeck-firmware 0.1.0"
 // Por encima, el adaptador CH340 de la placa pierde bytes (docs/prueba-1-video.md)
 constexpr uint32_t BAUD = 500000;
 

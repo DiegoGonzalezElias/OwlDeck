@@ -176,10 +176,14 @@ con movimientos simulados.
 
 ### Fase 6 · Versión 1.0 (M)
 
-- [ ] Asistente inicial: detectar la placa, instalar el firmware y probar los controles.
-- [ ] Flasheo desde la app; `espflash` puede usarse como librería de Rust.
-- [ ] Actualizaciones firmadas de la app y aviso de firmware incompatible.
-- [ ] Guía de montaje y caja imprimible en 3D.
+- [x] Asistente inicial: detectar la placa, instalar el firmware y probar los controles.
+- [x] Instalar el firmware desde la app, con `espflash` como librería de Rust. Probado con la placa: 14 segundos.
+- [x] Aviso de firmware incompatible o antiguo.
+- [x] [Guía de montaje](docs/montaje.md).
+- [x] Flujo de GitHub que compila los instaladores y prepara la publicación. Sin estrenar.
+- [ ] Actualizaciones firmadas de la app: hace falta crear una clave privada y guardarla.
+- [ ] Caja imprimible en 3D: hay que medir el montaje final.
+- [ ] Probar todo en Ubuntu, con X11 y con Wayland.
 
 ### Ideas para después
 
@@ -218,4 +222,4 @@ OwlDeck se publica bajo **GPL-3.0-or-later** (ver [LICENSE](LICENSE)).
 
 ## 7. Siguiente paso
 
-Fase 0: crear el proyecto base, validar el montaje nuevo y hacer las pruebas de riesgo antes de construir el editor.
+Usar OwlDeck a diario en Windows, medir los gestos accidentales y probarlo en Ubuntu.

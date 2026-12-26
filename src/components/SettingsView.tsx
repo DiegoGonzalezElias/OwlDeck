@@ -13,6 +13,7 @@ export function SettingsView({
   hasObsPassword,
   hasHomeAssistantToken,
   onReloadPlugins,
+  onSetup,
   onSettings,
   onImport,
   onNotice,
@@ -23,6 +24,7 @@ export function SettingsView({
   hasObsPassword: boolean;
   hasHomeAssistantToken: boolean;
   onReloadPlugins: () => void;
+  onSetup: () => void;
   onSettings: (settings: Settings) => void;
   onImport: (profile: Profile) => void;
   onNotice: (text: string) => void;
@@ -36,6 +38,11 @@ export function SettingsView({
   return (
     <section className="settings">
       <h2>{t.settings.title}</h2>
+      <div>
+        <button type="button" onClick={onSetup}>
+          {t.setup.open}
+        </button>
+      </div>
       <label className="check">
         <input
           type="checkbox"

@@ -49,8 +49,17 @@ jobs:
         working-directory: src-tauri
       - run: cargo test --locked
         working-directory: src-tauri
-      - name: Compilar la app
-        run: npm run tauri build -- --no-bundle
+      - name: Compilar la app y sus instaladores
+        run: npm run tauri build
+      - uses: actions/upload-artifact@v6
+        with:
+          name: owldeck-${{ runner.os }}
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            src-tauri/target/release/bundle/*/*.exe
+            src-tauri/target/release/bundle/*/*.deb
+            src-tauri/target/release/bundle/*/*.AppImage
 
   firmware:
     runs-on: ubuntu-24.04

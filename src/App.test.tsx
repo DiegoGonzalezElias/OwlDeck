@@ -28,6 +28,7 @@ const CONFIG: Config = {
     theme: "dark",
     accent: "",
     closeToTray: true,
+    setupDone: true,
     obs: { enabled: false, host: "localhost", port: 4455 },
     gestures: {
       enabled: false,
@@ -92,6 +93,7 @@ function mockCore(changes: Partial<AppState> = {}, answers: Record<string, unkno
     hasObsPassword: false,
     hasHomeAssistantToken: false,
     canDetectApps: true,
+    bundledFirmware: [0, 1, 0],
     warning: null,
     autostart: false,
     ...changes,
@@ -100,6 +102,7 @@ function mockCore(changes: Partial<AppState> = {}, answers: Record<string, unkno
     (command, args) => {
       calls.push({ command, args });
       if (command === "app_state") return state;
+      if (command === "usb_ports") return answers.usb_ports ?? [];
       if (command === "plugins") return answers.plugins ?? { plugins: [], errors: [] };
       return answers[command];
     },
@@ -238,6 +241,33 @@ test("un plugin enseña a dónde se conecta y hay que aprobarlo", async () => {
   expect(approve.checked).toBe(false);
   fireEvent.click(approve);
   await waitFor(() => expect(saved()?.settings.plugins.luz.approved).toBe("abc"));
+});
+
+test("la primera vez guía hasta probar los controles, y solo una vez", async () => {
+  const config = { ...CONFIG, settings: { ...CONFIG.settings, setupDone: false } };
+  const { saved } = mockCore({ config });
+  render(<App />);
+  expect(await screen.findByText(new RegExp(t.setup.upToDate))).toBeTruthy();
+  await act(() => emit("device-input", { kind: "button", index: 2, pressed: true }));
+  await act(() => emit("device-input", { kind: "button", index: 2, pressed: false }));
+  expect(screen.getAllByText(/^✓/).map((e) => e.textContent)).toEqual(["✓ Botón 3"]);
+  fireEvent.click(screen.getByRole("button", { name: t.setup.finish }));
+  await waitFor(() => expect(saved()?.settings.setupDone).toBe(true));
+});
+
+test("instala el firmware solo al pedirlo, en el puerto elegido", async () => {
+  const config = { ...CONFIG, settings: { ...CONFIG.settings, setupDone: false } };
+  const { calls } = mockCore(
+    { config, status: { state: "searching" } },
+    { usb_ports: [{ port: "COM7", name: "CH340" }] },
+  );
+  render(<App />);
+  const install = await screen.findByRole<HTMLButtonElement>("button", { name: t.setup.install });
+  await waitFor(() => expect(install.disabled).toBe(false));
+  expect(calls.some((c) => c.command === "install_firmware")).toBe(false);
+  fireEvent.click(install);
+  expect(await screen.findByText(t.setup.done)).toBeTruthy();
+  expect(calls.find((c) => c.command === "install_firmware")?.args.port).toBe("COM7");
 });
 
 test("si la cámara falla, se apaga y se explica", async () => {
