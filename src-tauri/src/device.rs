@@ -12,7 +12,7 @@ use std::{
 };
 
 use serde::Serialize;
-use serialport::SerialPortType;
+use serialport::{SerialPort, SerialPortType};
 
 use crate::{
     protocol::{self, BoardMessage, Decoder, Hello, HostMessage, ImageAssembler, Input},
@@ -23,6 +23,8 @@ const HELLO_INTERVAL: Duration = Duration::from_millis(300);
 const HELLO_TIMEOUT: Duration = Duration::from_secs(4);
 const PING_INTERVAL: Duration = Duration::from_secs(1);
 const SILENCE_TIMEOUT: Duration = Duration::from_secs(3);
+/// A 500000 baudios llegan unos 150 bytes en este tiempo; el controlador guarda miles.
+const POLL_INTERVAL: Duration = Duration::from_millis(3);
 const SEARCH_INTERVAL: Duration = Duration::from_millis(1000);
 /// Un puerto que no respondió puede ser otro aparato: abrirlo a menudo podría reiniciarlo.
 const RETRY_UNKNOWN: Duration = Duration::from_secs(15);
@@ -85,6 +87,35 @@ pub fn usb_ports() -> Vec<UsbPort> {
 trait Link: Read + Write + Send {}
 impl<T: Read + Write + Send> Link for T {}
 
+/// Lee solo lo que ya ha llegado, sin dejar lecturas a la espera dentro del controlador.
+///
+/// El del CH340 en Windows puede tumbar el sistema con lecturas en espera y muchos datos seguidos,
+/// como el vídeo: <https://github.com/arduino/go-serial/pull/200>.
+struct Polled(Box<dyn SerialPort>);
+
+impl Read for Polled {
+    /// Si no hay nada, espera un momento y devuelve 0.
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let waiting = self.0.bytes_to_read()? as usize;
+        if waiting == 0 {
+            thread::sleep(POLL_INTERVAL);
+            return Ok(0);
+        }
+        let length = waiting.min(buffer.len());
+        self.0.read(&mut buffer[..length])
+    }
+}
+
+impl Write for Polled {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        self.0.write(data)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
+    }
+}
+
 /// De dónde salen los puertos: el sistema o la placa simulada.
 enum Source {
     Serial,
@@ -111,7 +142,7 @@ impl Source {
                 // Con DTR y RTS sueltos la placa no se queda en reinicio
                 let _ = serial.write_data_terminal_ready(false);
                 let _ = serial.write_request_to_send(false);
-                Ok(Box::new(serial))
+                Ok(Box::new(Polled(serial)))
             }
         }
     }
