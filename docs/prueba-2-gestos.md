@@ -2,7 +2,7 @@
 
 **Estado:** en curso. Funciona en Windows con una webcam real. Falta Ubuntu (WebKitGTK).
 
-Pantalla: `src/spikes/GestureSpike.tsx`. Es temporal.
+La pantalla de esta prueba era temporal: está en el commit `d4b8784`.
 
 ## Resultados en Windows
 

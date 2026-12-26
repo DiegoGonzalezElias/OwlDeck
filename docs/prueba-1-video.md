@@ -2,8 +2,8 @@
 
 **Estado:** terminada en Windows. El vídeo llega entero y MediaPipe reconoce los gestos.
 
-Firmware: `firmware/spikes/video.cpp` (`pio run -e video -t upload`). Receptor:
-`src-tauri/src/video.rs`. Los dos son temporales. Medido el 26-12-2026 en Windows, en interior.
+El firmware y el receptor de esta prueba eran temporales: están en el commit `d4b8784`. Medido el 26-12-2026 en Windows, en
+interior.
 
 ## Velocidad del puerto
 

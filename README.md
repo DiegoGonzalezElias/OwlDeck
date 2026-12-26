@@ -2,7 +2,7 @@
 
 Un Stream Deck propio con un ESP32: app de escritorio para Windows y Linux que asigna acciones a botones, teclas táctiles, rueda y gestos de la mano.
 
-> En desarrollo inicial (Fase 0). Todavía no se conecta con la placa. Ver el [roadmap](ROADMAP.md).
+> En desarrollo. Ver el [roadmap](ROADMAP.md).
 
 ## Desarrollo
 
@@ -12,6 +12,8 @@ Requisitos: Node 24 o posterior, Rust estable y las [dependencias de Tauri 2](ht
 npm install
 npm run tauri dev
 ```
+
+Sin la placa, `OWLDECK_SIMULATOR=1` arranca la app con una simulada.
 
 Comprobaciones (las mismas que la CI):
 
@@ -27,11 +29,10 @@ cargo test
 
 ## Firmware
 
-Requiere [PlatformIO](https://platformio.org). Por ahora es una prueba de montaje: muestra por el monitor serie los botones, la rueda, las táctiles y la cámara. El cableado está en el [roadmap](ROADMAP.md#1-qué-hardware-tenemos).
+Requiere [PlatformIO](https://platformio.org). El cableado está en el [roadmap](ROADMAP.md#1-qué-hardware-tenemos) y los mensajes, en el [protocolo](docs/protocolo.md).
 
 ```sh
 pio run -d firmware -t upload
-pio device monitor -d firmware
 ```
 
 ## Licencia

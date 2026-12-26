@@ -1,4 +1,4 @@
-// Pines de OwlDeck en la Freenove ESP32-WROVER. Explicación en ROADMAP.md, sección 1.
+// Pines de OwlDeck en la Freenove ESP32-WROVER. Explicación en docs/montaje.md.
 #pragma once
 
 // Los 4 botones comparten un pin (escalera de resistencias)
@@ -9,9 +9,6 @@ constexpr int BUTTON_COUNT = 4;
 constexpr int BUTTON_MAX_MV[BUTTON_COUNT] = {650, 1430, 1990, 2700};
 
 constexpr int PIN_WHEEL = 33;
-
-constexpr int TOUCH_COUNT = 2;
-constexpr int PIN_TOUCH[TOUCH_COUNT] = {13, 14};
 
 constexpr int LED_COUNT = 4;
 constexpr int PIN_LED[LED_COUNT] = {2, 15, 12, 0};

@@ -110,11 +110,13 @@ OwlDeck/
 
 ### Fase 1 · Firmware y conexión (M)
 
-- [ ] Definir el protocolo v1: `HELLO` (versión, controles, si hay cámara), `INPUT`, `SET_LED`, `PING` y `ERROR`.
-- [ ] Firmware de los controles con los pines nuevos: escalera de botones con antirrebote, táctil autocalibrado y filtrado de la rueda, partiendo del código de ESP32 Lab.
-- [ ] La rueda envía su **posición**, no solo `VOL+` y `VOL-`.
-- [ ] Autodetección del puerto y reconexión al desenchufar. Abrir el puerto puede reiniciar la placa: hay que esperar al `HELLO`.
-- [ ] **Dispositivo simulado** para desarrollar y probar sin la placa.
+- [x] Definir el [protocolo v1](docs/protocolo.md): `HELLO` (versión, controles, si hay cámara), `INPUT`, `SET_LED`, `SET_CAMERA`, `VIDEO`, `PING` y `ERROR`.
+- [x] Firmware de los controles con los pines nuevos: escalera de botones con antirrebote y filtrado de la rueda. Las táctiles no están montadas: se añadirán si se montan.
+- [x] La rueda envía su **posición**, no solo `VOL+` y `VOL-`.
+- [x] Autodetección del puerto y reconexión al desenchufar. Abrir el puerto puede reiniciar la placa: hay que esperar al `HELLO`.
+- [x] **Dispositivo simulado** para desarrollar y probar sin la placa.
+
+Comprobado con la placa: la conexión, el vídeo a 10 fps y una respuesta de menos de 20 ms a la vez. Falta desenchufarla de verdad; la reconexión está probada con la simulada.
 
 **Hecho cuando:** pulsar un botón físico ilumina su tecla en la app, y un clic en la app enciende un LED de la placa.
 

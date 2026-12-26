@@ -1,24 +1,16 @@
-import { invoke } from "@tauri-apps/api/core";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { appInfo, setLed, type AppInfo } from "./api";
 import { t } from "./i18n";
-
-// Pruebas 2 y 3 (temporales). Aparte, para no cargar MediaPipe al abrir la app.
-const GestureSpike = lazy(() => import("./spikes/GestureSpike"));
-const KeyboardSpike = lazy(() => import("./spikes/KeyboardSpike"));
-
-/** Debe coincidir con AppInfo en src-tauri/src/lib.rs */
-interface AppInfo {
-  name: string;
-  version: string;
-}
+import { useDevice } from "./useDevice";
 
 export default function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [failed, setFailed] = useState(false);
-  const [spike, setSpike] = useState<"gestures" | "keyboard" | null>(null);
+  const [leds, setLeds] = useState<Record<number, boolean>>({});
+  const { status, pressed, wheel } = useDevice();
 
   useEffect(() => {
-    invoke<AppInfo>("app_info")
+    appInfo()
       .then(setInfo)
       .catch((error: unknown) => {
         console.error(error);
@@ -26,33 +18,44 @@ export default function App() {
       });
   }, []);
 
-  if (spike) {
-    const Spike = spike === "gestures" ? GestureSpike : KeyboardSpike;
-    return (
-      <Suspense fallback={<main>{t.connecting}</main>}>
-        <Spike onBack={() => setSpike(null)} />
-      </Suspense>
-    );
-  }
+  const toggleLed = (index: number) => {
+    const on = !leds[index];
+    setLeds({ ...leds, [index]: on });
+    void setLed(index, on);
+  };
 
   return (
     <main>
       <h1>OwlDeck</h1>
       {failed && <p role="alert">{t.coreError}</p>}
-      {!failed && !info && <p>{t.connecting}</p>}
-      {info && (
+      <p className="status" role="status">
+        {t.status[status.state]}
+        {status.state !== "searching" && ` · ${status.port}`}
+      </p>
+      {status.state === "connected" && (
         <>
-          <p className="status">{t.noDevice}</p>
-          <p className="muted">{t.noDeviceHint}</p>
-          <div className="spike-controls">
-            <button onClick={() => setSpike("gestures")}>{t.gestureSpike}</button>
-            <button onClick={() => setSpike("keyboard")}>{t.keyboardSpike}</button>
+          <div className="keys">
+            {Array.from({ length: status.hello.buttons }, (_, index) => (
+              <button
+                key={index}
+                className={"key" + (pressed.has(index) ? " pressed" : "")}
+                aria-pressed={!!leds[index]}
+                onClick={() => toggleLed(index)}
+              >
+                {index + 1}
+                <span className={"led" + (leds[index] ? " on" : "")} />
+              </button>
+            ))}
           </div>
-          <footer className="muted">
-            {t.version} {info.version}
-          </footer>
+          <label>
+            {t.wheel} <progress max={1000} value={wheel ?? 0} />
+          </label>
         </>
       )}
+      <footer className="muted">
+        {info && `${t.version} ${info.version}`}
+        {info?.simulator && ` · ${t.simulated}`}
+      </footer>
     </main>
   );
 }

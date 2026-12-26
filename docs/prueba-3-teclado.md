@@ -2,7 +2,7 @@
 
 **Estado:** en curso. Funciona en Windows. Falta Ubuntu LTS con GNOME sobre Wayland.
 
-Código: `src-tauri/src/keyboard.rs`. Pantalla temporal: `src/spikes/KeyboardSpike.tsx`.
+La pantalla de esta prueba era temporal: está en el commit `d4b8784`.
 
 ## Resultados en Windows
 
