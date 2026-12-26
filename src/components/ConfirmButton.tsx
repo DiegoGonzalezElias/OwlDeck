@@ -1,3 +1,4 @@
+import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { t } from "../i18n";
 
@@ -7,13 +8,14 @@ export function ConfirmButton({ label, onConfirm }: { label: string; onConfirm: 
   return (
     <button
       type="button"
+      className={asking ? "danger" : "quiet"}
       onClick={() => {
         if (asking) onConfirm();
         setAsking(!asking);
       }}
       onBlur={() => setAsking(false)}
     >
-      {asking ? `${label}. ${t.profiles.confirm}` : label}
+      <Trash2 size={16} /> {asking ? `${label}. ${t.profiles.confirm}` : label}
     </button>
   );
 }

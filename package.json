@@ -15,8 +15,10 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@fontsource-variable/figtree": "^6.0.0",
     "@mediapipe/tasks-vision": "1.5.0",
     "@tauri-apps/api": "^2",
+    "lucide-react": "^1.96.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

@@ -14,10 +14,10 @@
       {
         "title": "OwlDeck",
         "visible": false,
-        "width": 1000,
-        "height": 700,
-        "minWidth": 640,
-        "minHeight": 480
+        "width": 1180,
+        "height": 780,
+        "minWidth": 860,
+        "minHeight": 560
       }
     ],
     "security": {
@@ -39,6 +39,11 @@
     "licenseFile": "../LICENSE",
     "category": "Utility",
     "shortDescription": "Un Stream Deck propio con un ESP32",
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico"
+      }
+    },
     "linux": {
       "deb": {
         "files": {

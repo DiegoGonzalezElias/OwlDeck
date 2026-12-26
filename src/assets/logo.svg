@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7d6be0" />
+      <stop offset="1" stop-color="#43358f" />
+    </linearGradient>
+    <linearGradient id="eye" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd166" />
+      <stop offset="1" stop-color="#ffa726" />
+    </linearGradient>
+  </defs>
+  <path fill="url(#body)" d="M72 128C72 78 120 54 164 78C270 138 386 178 512 178S754 138 860 78C904 54 952 78 952 128V732A236 236 0 0 1 716 968H308A236 236 0 0 1 72 732Z" />
+  <circle cx="304" cy="480" r="190" fill="#1b1733" />
+  <circle cx="720" cy="480" r="190" fill="#1b1733" />
+  <circle cx="304" cy="480" r="152" fill="url(#eye)" />
+  <circle cx="720" cy="480" r="152" fill="url(#eye)" />
+  <circle cx="304" cy="480" r="76" fill="#1b1733" />
+  <circle cx="720" cy="480" r="76" fill="#1b1733" />
+  <circle cx="334" cy="450" r="26" fill="#fff" />
+  <circle cx="750" cy="450" r="26" fill="#fff" />
+  <path fill="#ffb938" stroke="#ffb938" stroke-width="28" stroke-linejoin="round" d="M462 648H562L512 734Z" />
+  <g fill="#fff" fill-opacity=".26">
+    <rect x="292" y="806" width="120" height="76" rx="24" />
+    <rect x="452" y="806" width="120" height="76" rx="24" />
+    <rect x="612" y="806" width="120" height="76" rx="24" />
+  </g>
+</svg>

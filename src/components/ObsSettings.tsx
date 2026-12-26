@@ -1,8 +1,10 @@
+import { Clapperboard } from "lucide-react";
 import { setObsPassword } from "../api";
 import type { ObsSettings } from "../config";
 import { useDeck } from "../DeckContext";
 import { t } from "../i18n";
 import { NumberInput } from "./ActionList";
+import { Section } from "./Section";
 import { SecretInput } from "./SecretInput";
 
 export function ObsSettingsForm({
@@ -19,29 +21,37 @@ export function ObsSettingsForm({
   const { obs } = useDeck();
 
   return (
-    <>
-      <h2>{t.obs.title}</h2>
-      <label className="check">
+    <Section
+      icon={<Clapperboard size={18} />}
+      title={t.obs.title}
+      aside={
+        settings.enabled && (
+          <span role="note" className={"chip" + (obs.connection === "connected" ? " good" : "")}>
+            {t.obs.connection[obs.connection]}
+          </span>
+        )
+      }
+    >
+      <label className="setting">
+        {t.obs.enable}
         <input
           type="checkbox"
           checked={settings.enabled}
           onChange={(event) => onChange({ ...settings, enabled: event.target.checked })}
         />
-        {t.obs.enable}
       </label>
       {settings.enabled ? (
         <>
-          <p role="note">{t.obs.connection[obs.connection]}</p>
           <div className="row">
-            <label>
+            <label className="field grow">
               {t.obs.host}
               <input
                 value={settings.host}
                 onChange={(event) => onChange({ ...settings, host: event.target.value.trim() })}
               />
             </label>
-            <label>
-              {t.obs.port}{" "}
+            <label className="field">
+              {t.obs.port}
               <NumberInput
                 label={t.obs.port}
                 min={1}
@@ -62,6 +72,6 @@ export function ObsSettingsForm({
       ) : (
         <p className="muted">{t.obs.help}</p>
       )}
-    </>
+    </Section>
   );
 }

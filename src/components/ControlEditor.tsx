@@ -1,13 +1,18 @@
+import { FlaskConical } from "lucide-react";
+import { useState } from "react";
 import { runActions } from "../api";
 import { EMPTY_CONTROL, newLed, type Control, type Led, type Wheel } from "../config";
 import { useDeck } from "../DeckContext";
 import { t } from "../i18n";
 import { ActionList } from "./ActionList";
-import { isImage } from "./Icon";
+import { ConfirmButton } from "./ConfirmButton";
 import { IconPicker } from "./IconPicker";
+import { Segmented } from "./Segmented";
 import { SuggestInput } from "./SuggestInput";
 
 const TEST_DELAY = 2000;
+type Trigger = "press" | "double" | "long";
+const TITLES = { press: t.editor.onPress, double: t.editor.onDouble, long: t.editor.onLong };
 
 export function ControlEditor({
   title,
@@ -22,49 +27,47 @@ export function ControlEditor({
 }) {
   const { wheel, led } = control;
   const { obs } = useDeck();
+  const [trigger, setTrigger] = useState<Trigger>("press");
+  const [testing, setTesting] = useState(false);
   const isWheel = kind === "wheel" || kind === "pinch";
   const isGesture = kind === "gesture" || kind === "pinch";
+  const actions = control[trigger];
   const setWheel = (type: Wheel["type"]) =>
     onChange({ ...control, wheel: type === "steps" ? { type, up: [], down: [] } : { type } });
+
+  const test = () => {
+    setTesting(true);
+    setTimeout(() => {
+      setTesting(false);
+      void runActions(actions);
+    }, TEST_DELAY);
+  };
 
   return (
     <section className="editor" aria-label={title}>
       <div className="row">
-        <h2>{title}</h2>
-        <span className="spacer" />
-        <button type="button" className="small" onClick={() => onChange(EMPTY_CONTROL)}>
-          {t.editor.clear}
-        </button>
+        <h2 className="grow">{title}</h2>
+        {JSON.stringify(control) !== JSON.stringify(EMPTY_CONTROL) && (
+          <ConfirmButton label={t.editor.clear} onConfirm={() => onChange(EMPTY_CONTROL)} />
+        )}
       </div>
 
       {!isGesture && (
-        <>
-          <div className="row">
-            <label className="grow">
-              {t.editor.label}
-              <input
-                value={control.label}
-                maxLength={40}
-                onChange={(event) => onChange({ ...control, label: event.target.value })}
-              />
-            </label>
-            <label>
-              {t.editor.icon}
-              <input
-                className="icon-input"
-                value={isImage(control.icon) ? "" : control.icon}
-                maxLength={8}
-                onChange={(event) => onChange({ ...control, icon: event.target.value })}
-              />
-            </label>
-          </div>
-          <IconPicker icon={control.icon} onChange={(icon) => onChange({ ...control, icon })} />
-        </>
+        <IconPicker icon={control.icon} onChange={(icon) => onChange({ ...control, icon })}>
+          <label className="field grow">
+            {t.editor.label}
+            <input
+              value={control.label}
+              maxLength={40}
+              onChange={(event) => onChange({ ...control, label: event.target.value })}
+            />
+          </label>
+        </IconPicker>
       )}
 
       {isWheel ? (
         <>
-          <label>
+          <label className="field">
             {kind === "pinch" ? t.editor.pinch : t.editor.wheel}
             <select
               value={wheel.type}
@@ -79,11 +82,13 @@ export function ControlEditor({
           </label>
           {wheel.type === "steps" && (
             <>
+              <h3>{t.editor.up}</h3>
               <ActionList
                 title={t.editor.up}
                 actions={wheel.up}
                 onChange={(up) => onChange({ ...control, wheel: { ...wheel, up } })}
               />
+              <h3>{t.editor.down}</h3>
               <ActionList
                 title={t.editor.down}
                 actions={wheel.down}
@@ -94,36 +99,42 @@ export function ControlEditor({
         </>
       ) : (
         <>
+          {kind === "button" && (
+            <Segmented<Trigger>
+              label={t.editor.trigger}
+              value={trigger}
+              onChange={setTrigger}
+              options={(["press", "double", "long"] as const).map((id) => ({
+                id,
+                name: (
+                  <>
+                    {t.editor.triggers[id]}
+                    {control[id].length > 0 && <span className="count">{control[id].length}</span>}
+                  </>
+                ),
+              }))}
+            />
+          )}
           <ActionList
-            title={isGesture ? t.editor.onGesture : t.editor.onPress}
-            actions={control.press}
-            onChange={(press) => onChange({ ...control, press })}
+            key={trigger}
+            title={isGesture ? t.editor.onGesture : TITLES[trigger]}
+            actions={actions}
+            onChange={(actions) => onChange({ ...control, [trigger]: actions })}
           />
-          {control.press.length > 0 && (
-            <div>
-              <button
-                type="button"
-                onClick={() => setTimeout(() => void runActions(control.press), TEST_DELAY)}
-              >
-                {t.editor.test}
+          {trigger === "double" && actions.length > 0 && (
+            <p className="muted">{t.editor.delayed}</p>
+          )}
+          {actions.length > 0 && (
+            <div className="row">
+              <button type="button" disabled={testing} onClick={test}>
+                <FlaskConical size={16} /> {testing ? t.editor.testing : t.editor.test}
               </button>
-              <p className="muted">{t.editor.testHelp}</p>
+              <p className="muted grow">{t.editor.testHelp}</p>
             </div>
           )}
           {kind === "button" && (
-            <>
-              <ActionList
-                title={t.editor.onDouble}
-                actions={control.double}
-                onChange={(double) => onChange({ ...control, double })}
-              />
-              {control.double.length > 0 && <p className="muted">{t.editor.delayed}</p>}
-              <ActionList
-                title={t.editor.onLong}
-                actions={control.long}
-                onChange={(long) => onChange({ ...control, long })}
-              />
-              <label>
+            <div className="group">
+              <label className="field">
                 {t.editor.led}
                 <select
                   value={led.type}
@@ -154,7 +165,7 @@ export function ControlEditor({
                   onChange={(input) => onChange({ ...control, led: { ...led, input } })}
                 />
               )}
-            </>
+            </div>
           )}
         </>
       )}

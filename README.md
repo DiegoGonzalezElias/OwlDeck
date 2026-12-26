@@ -1,3 +1,5 @@
+<img src="src/assets/logo.svg" alt="" width="96" />
+
 # OwlDeck
 
 Un Stream Deck propio con un ESP32: app de escritorio para Windows y Linux que asigna acciones a botones, una rueda y gestos de la mano.

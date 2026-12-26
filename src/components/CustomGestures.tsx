@@ -1,7 +1,9 @@
+import { Hand } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { CustomGesture } from "../config";
 import { t } from "../i18n";
 import { ConfirmButton } from "./ConfirmButton";
+import { Section } from "./Section";
 
 const COUNTDOWN = 3;
 export const SAMPLES = 20;
@@ -42,12 +44,10 @@ export function CustomGestures({
   };
 
   return (
-    <fieldset className="actions">
-      <legend>{t.custom.title}</legend>
+    <Section icon={<Hand size={18} />} title={t.custom.title} help={t.custom.help}>
       {customs.map(({ id, name }) => (
         <div className="row" key={id}>
-          {name}
-          <span className="spacer" />
+          <b className="grow">{name}</b>
           <ConfirmButton
             label={t.actions.remove}
             onConfirm={() => onChange(customs.filter((custom) => custom.id !== id))}
@@ -76,7 +76,7 @@ export function CustomGestures({
         </button>
       </div>
       {failed && <p role="alert">{t.custom.failed}</p>}
-      <p className="muted">{t.custom.help}</p>
-    </fieldset>
+      {!cameraOn && <p className="muted">{t.custom.needsCamera}</p>}
+    </Section>
   );
 }

@@ -1,7 +1,9 @@
 import { Channel } from "@tauri-apps/api/core";
-import { useEffect, useState } from "react";
+import { Check, Download } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { installFirmware, usbPorts, type DeviceStatus } from "../api";
 import { t } from "../i18n";
+import { Knob } from "./Knob";
 
 type Version = [number, number, number];
 const REFRESH_MS = 2000;
@@ -13,7 +15,7 @@ const isOlder = (a: Version, b: Version) => {
   return index >= 0 && a[index] < b[index];
 };
 
-/** Asistente: conectar la placa, instalar el firmware y probar los controles. */
+/** Conectar la placa, instalar el firmware y probar los controles. */
 export function SetupView({
   status,
   pressed,
@@ -25,56 +27,90 @@ export function SetupView({
   pressed: ReadonlySet<number>;
   wheel: number | null;
   bundled: Version;
-  onDone: () => void;
+  /** Solo la primera vez. */
+  onDone?: () => void;
 }) {
   const connected = status.state === "connected" ? status.hello : null;
   const outdated = connected && isOlder(connected.firmware, bundled);
 
   return (
-    <section className="settings">
-      <h1>{t.setup.title}</h1>
+    <div className="narrow">
+      <header>
+        <h1>{onDone ? t.setup.welcome : t.setup.title}</h1>
+        {onDone && <p className="muted">{t.setup.intro}</p>}
+      </header>
 
-      <h2>{t.setup.connect}</h2>
-      <p>
-        {t.status[status.state]}
-        {status.state !== "searching" && ` · ${status.port}`}
-      </p>
-      {status.state !== "connected" && (
-        <>
-          <p className="muted">
-            {status.state === "searching" ? t.setup.connectHelp : t.statusHelp[status.state]}
+      <ol className="steps">
+        <Step number={1} title={t.setup.connect} done={!!connected}>
+          <p>
+            {t.status[status.state]}
+            {status.state !== "searching" && ` · ${status.port}`}
           </p>
+          {status.state !== "connected" && (
+            <p className="muted">
+              {status.state === "searching" ? t.setup.connectHelp : t.statusHelp[status.state]}
+            </p>
+          )}
           {status.state === "blocked" && <p className="muted">{t.setup.linuxHelp}</p>}
-        </>
-      )}
+        </Step>
 
-      <h2>{t.setup.firmware}</h2>
-      {connected && (
-        <p>
-          {t.setup.installed} {connected.firmware.join(".")}.{" "}
-          {outdated ? `${t.setup.outdated} ${bundled.join(".")}.` : t.setup.upToDate}
-        </p>
-      )}
-      {!connected && <p className="muted">{t.setup.missing}</p>}
-      <Installer />
+        <Step number={2} title={t.setup.firmware} done={!!connected && !outdated}>
+          {connected ? (
+            <p>
+              {t.setup.installed} {connected.firmware.join(".")}.{" "}
+              {outdated ? `${t.setup.outdated} ${bundled.join(".")}.` : t.setup.upToDate}
+            </p>
+          ) : (
+            <p className="muted">{t.setup.missing}</p>
+          )}
+          <Installer needed={!connected || !!outdated} />
+        </Step>
 
-      <h2>{t.setup.test}</h2>
-      {connected ? (
-        <ControlTest buttons={connected.buttons} pressed={pressed} wheel={wheel} />
-      ) : (
-        <p className="muted">{t.statusHelp.searching}</p>
-      )}
+        <Step number={3} title={t.setup.test}>
+          {connected ? (
+            <ControlTest buttons={connected.buttons} pressed={pressed} wheel={wheel} />
+          ) : (
+            <p className="muted">{t.setup.testLater}</p>
+          )}
+        </Step>
+      </ol>
 
-      <div>
-        <button type="button" className="primary" onClick={onDone}>
-          {connected ? t.setup.finish : t.setup.skip}
-        </button>
-      </div>
-    </section>
+      {onDone && (
+        <div>
+          <button type="button" className="primary" onClick={onDone}>
+            {connected ? t.setup.finish : t.setup.skip}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
-function Installer() {
+function Step({
+  number,
+  title,
+  done = false,
+  children,
+}: {
+  number: number;
+  title: string;
+  done?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <li className={"card step" + (done ? " done" : "")}>
+      <span className="step-mark">{done ? <Check size={18} /> : number}</span>
+      <div className="stack grow">
+        <h2>{title}</h2>
+        {children}
+      </div>
+    </li>
+  );
+}
+
+/** Si no hace falta, queda plegado. Sigue montado mientras instala, aunque la placa se desconecte. */
+function Installer({ needed }: { needed: boolean }) {
+  const [open, setOpen] = useState(false);
   const [ports, setPorts] = useState<{ port: string; name: string }[]>([]);
   const [chosen, setChosen] = useState("");
   const [percent, setPercent] = useState<number | null>(null);
@@ -102,9 +138,20 @@ function Installer() {
     }
   };
 
+  const working = percent !== null;
+  if (!needed && !open && !working) {
+    return (
+      <div className="row">
+        <button type="button" className="quiet" onClick={() => setOpen(true)}>
+          {t.setup.reinstall}
+        </button>
+        {result && <p role="note">{result.text}</p>}
+      </div>
+    );
+  }
   return (
     <>
-      <p>{ports.length ? t.setup.warning : t.setup.noPorts}</p>
+      <p className="muted">{ports.length ? t.setup.warning : t.setup.noPorts}</p>
       <div className="row">
         {ports.length > 1 && (
           <select
@@ -119,13 +166,19 @@ function Installer() {
             ))}
           </select>
         )}
-        <button type="button" disabled={!port || percent !== null} onClick={() => void install()}>
-          {t.setup.install}
+        <button
+          type="button"
+          className="primary"
+          disabled={!port || working}
+          onClick={() => void install()}
+        >
+          <Download size={16} /> {t.setup.install}
         </button>
       </div>
-      {percent !== null && (
-        <label>
-          {t.setup.installing} <progress max={100} value={percent} /> {percent} %
+      {working && (
+        <label className="field">
+          {t.setup.installing} {percent} %
+          <progress max={100} value={percent} />
         </label>
       )}
       {result && <p role={result.ok ? "note" : "alert"}>{result.text}</p>}
@@ -162,16 +215,16 @@ function ControlTest({
       <p className="muted">{t.setup.testHelp}</p>
       <div className="row">
         {Array.from({ length: buttons }, (_, index) => (
-          <span key={index} className={"pill" + (tested.has(index) ? " connected" : "")}>
+          <span key={index} className={"chip" + (tested.has(index) ? " good" : "")}>
             {tested.has(index) && "✓ "}
             {t.deck.button} {index + 1}
           </span>
         ))}
-        <span className={"pill" + (wheelDone ? " connected" : "")}>
+        <span className={"chip" + (wheelDone ? " good" : "")}>
           {wheelDone && "✓ "}
           {t.deck.wheel}
         </span>
-        <progress max={1000} value={wheel ?? 0} />
+        <Knob value={(wheel ?? 0) / 1000} />
       </div>
     </>
   );

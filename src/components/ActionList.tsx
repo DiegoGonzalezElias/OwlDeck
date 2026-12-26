@@ -1,7 +1,10 @@
+import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { chooseFile } from "../api";
 import { newAction, newObsCommand, type Action, type MediaKey, type ObsCommand } from "../config";
 import { useDeck } from "../DeckContext";
 import { t } from "../i18n";
+import { ActionIcon } from "./ActionIcon";
+import { ActionPicker } from "./ActionPicker";
 import { HotkeyInput } from "./HotkeyInput";
 import { SuggestInput } from "./SuggestInput";
 
@@ -16,48 +19,59 @@ export function ActionList({
   onChange: (actions: Action[]) => void;
 }) {
   const replace = (index: number, action: Action) => onChange(actions.with(index, action));
-  const moveUp = (index: number) =>
-    onChange(actions.with(index - 1, actions[index]).with(index, actions[index - 1]));
+  const swap = (a: number, b: number) => onChange(actions.with(a, actions[b]).with(b, actions[a]));
 
   return (
-    <fieldset className="actions">
-      <legend>{title}</legend>
+    <div className="actions" role="group" aria-label={title}>
       {actions.map((action, index) => (
         <div className="action" key={index}>
           <div className="row">
-            <b>{t.actions.types[action.type]}</b>
-            <span className="spacer" />
-            {index > 0 && (
-              <button type="button" className="small" onClick={() => moveUp(index)}>
-                {t.actions.moveUp}
-              </button>
+            <span className="badge">
+              <ActionIcon type={action.type} />
+            </span>
+            <b className="grow">{t.actions.types[action.type]}</b>
+            {actions.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  className="quiet icon-button"
+                  aria-label={t.actions.moveUp}
+                  title={t.actions.moveUp}
+                  disabled={index === 0}
+                  onClick={() => swap(index, index - 1)}
+                >
+                  <ArrowUp size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="quiet icon-button"
+                  aria-label={t.actions.moveDown}
+                  title={t.actions.moveDown}
+                  disabled={index === actions.length - 1}
+                  onClick={() => swap(index, index + 1)}
+                >
+                  <ArrowDown size={16} />
+                </button>
+              </>
             )}
             <button
               type="button"
-              className="small"
+              className="quiet icon-button"
+              aria-label={t.actions.remove}
+              title={t.actions.remove}
               onClick={() => onChange(actions.toSpliced(index, 1))}
             >
-              {t.actions.remove}
+              <X size={16} />
             </button>
           </div>
           <ActionFields action={action} onChange={(next) => replace(index, next)} />
         </div>
       ))}
-      <select
-        aria-label={`${title}: ${t.actions.add}`}
-        value=""
-        onChange={(event) =>
-          onChange([...actions, newAction(event.target.value as Action["type"])])
-        }
-      >
-        <option value="">{t.actions.add}</option>
-        {Object.entries(t.actions.types).map(([type, name]) => (
-          <option key={type} value={type}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </fieldset>
+      <ActionPicker
+        label={`${title}: ${t.actions.add}`}
+        onPick={(type) => onChange([...actions, newAction(type)])}
+      />
+    </div>
   );
 }
 

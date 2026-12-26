@@ -13,6 +13,11 @@ vi.mock("./gestures/recognizer", () => ({
   drawPreview: () => {},
 }));
 
+// jsdom no sabe abrir diálogos
+HTMLDialogElement.prototype.showModal = function () {
+  this.open = true;
+};
+
 const CONNECTED: DeviceStatus = {
   state: "connected",
   port: "COM3",
@@ -140,9 +145,8 @@ test("asignar un atajo grabándolo lo guarda solo", async () => {
   const { saved } = mockCore();
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: /^2/ }));
-  fireEvent.change(screen.getByLabelText(`${t.editor.onPress}: ${t.actions.add}`), {
-    target: { value: "hotkey" },
-  });
+  fireEvent.click(screen.getByLabelText(`${t.editor.onPress}: ${t.actions.add}`));
+  fireEvent.click(screen.getByRole("button", { name: t.actions.types.hotkey }));
   const recorder = screen.getByRole("button", { name: t.actions.recordKeys });
   fireEvent.click(recorder);
   fireEvent.keyDown(recorder, { key: "Control", code: "ControlLeft", ctrlKey: true });
@@ -212,9 +216,8 @@ test("asigna una acción a un gesto en el perfil", async () => {
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: t.nav.gestures }));
   fireEvent.click(screen.getByRole("button", { name: /Victoria/ }));
-  fireEvent.change(screen.getByLabelText(`${t.editor.onGesture}: ${t.actions.add}`), {
-    target: { value: "media" },
-  });
+  fireEvent.click(screen.getByLabelText(`${t.editor.onGesture}: ${t.actions.add}`));
+  fireEvent.click(screen.getByRole("button", { name: t.actions.types.media }));
   await waitFor(() =>
     expect(saved()?.profiles[0].gestures.Victory.press).toEqual([
       { type: "media", key: "playPause" },

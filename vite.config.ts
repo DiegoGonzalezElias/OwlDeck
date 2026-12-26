@@ -3,6 +3,8 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [react()],
+  // La CSP no admite fuentes incrustadas
+  build: { assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined) },
   clearScreen: false, // no ocultar los errores de Rust
   server: {
     port: 1420, // el mismo que devUrl en tauri.conf.json

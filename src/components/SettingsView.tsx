@@ -1,3 +1,4 @@
+import { Download, Layers, Palette, Power, Upload } from "lucide-react";
 import { useState } from "react";
 import { exportProfile, readProfile, setAutostart, type ImportedProfile } from "../api";
 import { allActions, withNewIds, type Config, type Profile, type Settings } from "../config";
@@ -5,6 +6,17 @@ import { describe } from "../describe";
 import { t } from "../i18n";
 import { Integrations } from "./Integrations";
 import { ObsSettingsForm } from "./ObsSettings";
+import { Section } from "./Section";
+import { Segmented } from "./Segmented";
+
+const DEFAULT_ACCENT = "#ffb938"; // --accent en styles.css
+const ACCENTS = [
+  { color: "", name: t.settings.defaultAccent },
+  { color: "#ff7a6b", name: t.settings.accents.coral },
+  { color: "#5fd38d", name: t.settings.accents.green },
+  { color: "#4cc3e8", name: t.settings.accents.blue },
+  { color: "#a08bff", name: t.settings.accents.violet },
+];
 
 export function SettingsView({
   config,
@@ -13,7 +25,6 @@ export function SettingsView({
   hasObsPassword,
   hasHomeAssistantToken,
   onReloadPlugins,
-  onSetup,
   onSettings,
   onImport,
   onNotice,
@@ -24,7 +35,6 @@ export function SettingsView({
   hasObsPassword: boolean;
   hasHomeAssistantToken: boolean;
   onReloadPlugins: () => void;
-  onSetup: () => void;
   onSettings: (settings: Settings) => void;
   onImport: (profile: Profile) => void;
   onNotice: (text: string) => void;
@@ -36,63 +46,69 @@ export function SettingsView({
     action.catch((error: unknown) => onNotice(String(error)));
 
   return (
-    <section className="settings">
-      <h2>{t.settings.title}</h2>
-      <div>
-        <button type="button" onClick={onSetup}>
-          {t.setup.open}
-        </button>
-      </div>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={starts}
-          onChange={(event) => {
-            const enabled = event.target.checked;
-            void attempt(setAutostart(enabled).then(() => setStarts(enabled)));
-          }}
-        />
-        {t.settings.autostart}
-      </label>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={settings.closeToTray}
-          onChange={(event) => onSettings({ ...settings, closeToTray: event.target.checked })}
-        />
-        {t.settings.closeToTray}
-      </label>
+    <div className="narrow">
+      <h1>{t.settings.title}</h1>
 
-      <div className="row">
-        <label>
-          {t.settings.theme}{" "}
-          <select
-            value={settings.theme}
-            onChange={(event) =>
-              onSettings({ ...settings, theme: event.target.value as Settings["theme"] })
-            }
-          >
-            {Object.entries(t.settings.themes).map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t.settings.accent}{" "}
+      <Section icon={<Power size={18} />} title={t.settings.general}>
+        <label className="setting">
+          {t.settings.autostart}
           <input
-            type="color"
-            value={settings.accent || "#38bdf8"}
-            onChange={(event) => onSettings({ ...settings, accent: event.target.value })}
+            type="checkbox"
+            checked={starts}
+            onChange={(event) => {
+              const enabled = event.target.checked;
+              void attempt(setAutostart(enabled).then(() => setStarts(enabled)));
+            }}
           />
         </label>
-        {settings.accent && (
-          <button type="button" onClick={() => onSettings({ ...settings, accent: "" })}>
-            {t.settings.defaultAccent}
-          </button>
-        )}
-      </div>
+        <label className="setting">
+          {t.settings.closeToTray}
+          <input
+            type="checkbox"
+            checked={settings.closeToTray}
+            onChange={(event) => onSettings({ ...settings, closeToTray: event.target.checked })}
+          />
+        </label>
+      </Section>
+
+      <Section icon={<Palette size={18} />} title={t.settings.appearance}>
+        <div className="setting">
+          {t.settings.theme}
+          <Segmented
+            label={t.settings.theme}
+            value={settings.theme}
+            onChange={(theme) => onSettings({ ...settings, theme })}
+            options={(["system", "light", "dark"] as const).map((id) => ({
+              id,
+              name: t.settings.themes[id],
+            }))}
+          />
+        </div>
+        <div className="setting">
+          {t.settings.accent}
+          <div className="swatches" role="group" aria-label={t.settings.accent}>
+            {ACCENTS.map(({ color, name }) => (
+              <button
+                type="button"
+                key={name}
+                title={name}
+                aria-label={name}
+                aria-pressed={settings.accent === color}
+                style={{ background: color || DEFAULT_ACCENT }}
+                onClick={() => onSettings({ ...settings, accent: color })}
+              />
+            ))}
+            <input
+              type="color"
+              aria-label={t.settings.ownAccent}
+              title={t.settings.ownAccent}
+              aria-pressed={!ACCENTS.some(({ color }) => color === settings.accent)}
+              value={settings.accent || DEFAULT_ACCENT}
+              onChange={(event) => onSettings({ ...settings, accent: event.target.value })}
+            />
+          </div>
+        </div>
+      </Section>
 
       <ObsSettingsForm
         settings={settings.obs}
@@ -109,21 +125,21 @@ export function SettingsView({
         onReload={onReloadPlugins}
       />
 
-      <h2>{t.settings.profiles}</h2>
-      <div className="row">
-        <button
-          type="button"
-          onClick={() =>
-            attempt(exportProfile(profile).then((done) => done && onNotice(t.settings.exported)))
-          }
-        >
-          {t.settings.export}
-        </button>
-        <button type="button" onClick={() => attempt(readProfile().then(setImported))}>
-          {t.settings.import}
-        </button>
-      </div>
-      <p className="muted">{t.settings.importHelp}</p>
+      <Section icon={<Layers size={18} />} title={t.settings.profiles} help={t.settings.importHelp}>
+        <div className="row">
+          <button
+            type="button"
+            onClick={() =>
+              attempt(exportProfile(profile).then((done) => done && onNotice(t.settings.exported)))
+            }
+          >
+            <Upload size={16} /> {t.settings.export}
+          </button>
+          <button type="button" onClick={() => attempt(readProfile().then(setImported))}>
+            <Download size={16} /> {t.settings.import}
+          </button>
+        </div>
+      </Section>
 
       {imported && (
         <ImportReview
@@ -135,7 +151,7 @@ export function SettingsView({
           }}
         />
       )}
-    </section>
+    </div>
   );
 }
 
@@ -151,7 +167,7 @@ export function ImportReview({
 }) {
   const actions = allActions(profile);
   return (
-    <div className="card" role="dialog" aria-label={t.import.title}>
+    <dialog ref={(dialog) => dialog?.showModal()} aria-label={t.import.title} onCancel={onCancel}>
       <h2>
         {t.import.title}: {profile.name}
       </h2>
@@ -174,6 +190,6 @@ export function ImportReview({
           {t.cancel}
         </button>
       </div>
-    </div>
+    </dialog>
   );
 }

@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { ImagePlus, SmilePlus } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
 import { t } from "../i18n";
-import { isImage } from "./Icon";
+import { Icon, isImage } from "./Icon";
 
 const LIBRARY: Record<keyof typeof t.icons, string> = {
   media: "⏯️ ⏭️ ⏮️ ⏹️ ⏺️ 🔀 🔁 🔊 🔉 🔇 🎵 🎧 🎙️ 📻 🎤 🎼",
@@ -12,7 +13,17 @@ const LIBRARY: Record<keyof typeof t.icons, string> = {
 };
 const SIZE = 96;
 
-export function IconPicker({ icon, onChange }: { icon: string; onChange: (icon: string) => void }) {
+/** Botón con el icono, junto a `children`, que despliega la biblioteca debajo. */
+export function IconPicker({
+  icon,
+  onChange,
+  children,
+}: {
+  icon: string;
+  onChange: (icon: string) => void;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const [failed, setFailed] = useState(false);
 
@@ -28,47 +39,72 @@ export function IconPicker({ icon, onChange }: { icon: string; onChange: (icon: 
   };
 
   return (
-    <details>
-      <summary>{t.editor.chooseIcon}</summary>
-      <div className="row">
-        <button type="button" onClick={() => file.current?.click()}>
-          {t.editor.ownImage}
+    <div className="stack">
+      <div className="row icon-row">
+        <button
+          type="button"
+          className="icon-trigger"
+          aria-label={t.editor.chooseIcon}
+          title={t.editor.chooseIcon}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {icon ? <Icon icon={icon} /> : <SmilePlus size={24} />}
         </button>
-        {isImage(icon) && (
-          <button type="button" onClick={() => onChange("")}>
-            {t.actions.remove}
-          </button>
-        )}
-        <input
-          ref={file}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={(event) => {
-            void load(event.target.files?.[0]);
-            event.target.value = "";
-          }}
-        />
+        {children}
       </div>
-      {failed && <p role="alert">{t.editor.badImage}</p>}
-      {Object.entries(LIBRARY).map(([category, icons]) => (
-        <div key={category}>
-          <small className="muted">{t.icons[category as keyof typeof t.icons]}</small>
-          <div className="icons">
-            {icons.split(" ").map((option) => (
-              <button
-                type="button"
-                key={option}
-                aria-label={`${t.editor.icon} ${option}`}
-                onClick={() => onChange(option)}
-              >
-                {option}
+      {open && (
+        <div className="picker-group">
+          <div className="row">
+            <input
+              className="icon-input"
+              aria-label={t.editor.icon}
+              placeholder={t.editor.typeIcon}
+              value={isImage(icon) ? "" : icon}
+              maxLength={8}
+              onChange={(event) => onChange(event.target.value)}
+            />
+            <button type="button" onClick={() => file.current?.click()}>
+              <ImagePlus size={16} /> {t.editor.ownImage}
+            </button>
+            {icon && (
+              <button type="button" className="quiet" onClick={() => onChange("")}>
+                {t.actions.remove}
               </button>
-            ))}
+            )}
+            <input
+              ref={file}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(event) => {
+                void load(event.target.files?.[0]);
+                event.target.value = "";
+              }}
+            />
           </div>
+          {failed && <p role="alert">{t.editor.badImage}</p>}
+          {Object.entries(LIBRARY).map(([category, icons]) => (
+            <div key={category}>
+              <h3>{t.icons[category as keyof typeof t.icons]}</h3>
+              <div className="icons">
+                {icons.split(" ").map((option) => (
+                  <button
+                    type="button"
+                    key={option}
+                    aria-label={`${t.editor.icon} ${option}`}
+                    aria-pressed={option === icon}
+                    onClick={() => onChange(option)}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
-      ))}
-    </details>
+      )}
+    </div>
   );
 }
 

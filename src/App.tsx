@@ -1,3 +1,13 @@
+import {
+  Cpu,
+  Hand,
+  LayoutGrid,
+  MousePointerClick,
+  Settings,
+  Video,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
   appState,
@@ -8,10 +18,11 @@ import {
   type DeviceStatus,
   type Live,
 } from "./api";
+import logo from "./assets/logo.svg";
 import { ControlEditor } from "./components/ControlEditor";
 import { DeckView } from "./components/DeckView";
 import { GesturesView } from "./components/GesturesView";
-import { ProfileBar } from "./components/ProfileBar";
+import { ProfileBar, ProfileEditor } from "./components/ProfileBar";
 import { SettingsView } from "./components/SettingsView";
 import { SetupView } from "./components/SetupView";
 import {
@@ -45,12 +56,24 @@ export default function App() {
   if (initial) return <Main initial={initial} />;
   return (
     <main className="center">
-      {failed ? <p role="alert">{t.coreError}</p> : <p>{t.loading}</p>}
+      <div className="empty">
+        <img src={logo} alt="" width={72} height={72} />
+        {failed ? <p role="alert">{t.coreError}</p> : <p>{t.loading}</p>}
+      </div>
     </main>
   );
 }
 
-type View = keyof typeof t.nav | "setup";
+type View = keyof typeof t.nav;
+
+const NAV: { id: View; icon: LucideIcon }[] = [
+  { id: "deck", icon: LayoutGrid },
+  { id: "gestures", icon: Hand },
+  { id: "setup", icon: Cpu },
+  { id: "settings", icon: Settings },
+];
+/** Lo que se edita en el panel, si no es un control. */
+const PROFILE = "profile";
 
 function Main({ initial }: { initial: AppState }) {
   const [view, setView] = useState<View>(initial.config.settings.setupDone ? "deck" : "setup");
@@ -124,16 +147,21 @@ function Main({ initial }: { initial: AppState }) {
     <DeckContext value={context}>
       <div className="layout">
         <header>
-          <h1>🦉 OwlDeck</h1>
+          <div className="brand">
+            <img src={logo} alt="" width={34} height={34} />
+            <span>OwlDeck</span>
+          </div>
           <nav>
-            {(Object.keys(t.nav) as (keyof typeof t.nav)[]).map((name) => (
+            {NAV.map(({ id, icon: Icon }) => (
               <button
                 type="button"
-                key={name}
-                aria-current={view === name}
-                onClick={() => setView(name)}
+                key={id}
+                title={t.nav[id]}
+                aria-current={view === id ? "page" : undefined}
+                onClick={() => setView(id)}
               >
-                {t.nav[name]}
+                <Icon size={20} aria-hidden />
+                <span>{t.nav[id]}</span>
               </button>
             ))}
           </nav>
@@ -141,37 +169,41 @@ function Main({ initial }: { initial: AppState }) {
           {gestures.status.camera !== "off" && (
             <button
               type="button"
-              className="pill camera"
+              className="camera-on"
               title={t.gestures.turnOff}
               onClick={() => setGestures({ enabled: false })}
             >
-              ● {t.gestures.cameraOn}
+              <Video size={18} aria-hidden />
+              <span>{t.gestures.cameraOn}</span>
             </button>
           )}
-          <DevicePill status={status} />
+          <DeviceState status={status} />
         </header>
 
         {notice && (
           <div className="notice" role="alert">
             {notice}
-            <button type="button" className="small" onClick={() => setNotice(null)}>
-              {t.close}
+            <button
+              type="button"
+              className="quiet icon-button"
+              aria-label={t.close}
+              onClick={() => setNotice(null)}
+            >
+              <X size={18} />
             </button>
           </div>
         )}
 
         {view === "deck" && (
-          <main className="split">
-            <div>
-              {status.state !== "connected" && (
-                <p className="muted">{t.statusHelp[status.state]}</p>
-              )}
+          <div className="workspace">
+            <main>
               <ProfileBar
                 config={config}
                 position={position}
-                canDetectApps={initial.canDetectApps}
                 onUpdate={update}
                 onMove={move}
+                editing={selected === PROFILE}
+                onEdit={() => setSelected(selected === PROFILE ? null : PROFILE)}
               />
               <DeckView
                 buttons={controls.buttons}
@@ -183,48 +215,62 @@ function Main({ initial }: { initial: AppState }) {
                 selected={selected}
                 onSelect={setSelected}
               />
-            </div>
-            {selected ? (
-              <ControlEditor
-                key={`${page.id}/${selected}`}
-                title={controlName(selected)}
-                kind={selected.startsWith("wheel") ? "wheel" : "button"}
-                control={page.controls[selected] ?? EMPTY_CONTROL}
-                onChange={(control) =>
-                  update((config) => updateControl(config, position, selected, control))
-                }
-              />
-            ) : (
-              <p className="muted">{t.deck.choose}</p>
-            )}
-          </main>
+              {status.state !== "connected" && (
+                <p className="muted hint">{t.statusHelp[status.state]}</p>
+              )}
+            </main>
+            <aside>
+              {selected === PROFILE ? (
+                <ProfileEditor
+                  config={config}
+                  position={position}
+                  canDetectApps={initial.canDetectApps}
+                  onUpdate={update}
+                  onMove={move}
+                />
+              ) : selected ? (
+                <ControlEditor
+                  key={`${page.id}/${selected}`}
+                  title={controlName(selected)}
+                  kind={selected.startsWith("wheel") ? "wheel" : "button"}
+                  control={page.controls[selected] ?? EMPTY_CONTROL}
+                  onChange={(control) =>
+                    update((config) => updateControl(config, position, selected, control))
+                  }
+                />
+              ) : (
+                <div className="empty">
+                  <MousePointerClick size={32} aria-hidden />
+                  <p>{t.deck.choose}</p>
+                </div>
+              )}
+            </aside>
+          </div>
         )}
 
         {view === "gestures" && (
-          <main>
-            <GesturesView
-              settings={gestureSettings}
-              status={gestures.status}
-              canvas={gestures.canvas}
-              record={gestures.record}
-              onCustoms={(customGestures) =>
-                update((config) => ({
-                  ...config,
-                  settings: { ...config.settings, customGestures },
-                }))
-              }
-              onSettings={setGestures}
-              onControl={(id, control) =>
-                update((config) => {
-                  const profile = findProfile(config, position);
-                  return updateProfile(config, {
-                    ...profile,
-                    gestures: { ...profile.gestures, [id]: control },
-                  });
-                })
-              }
-            />
-          </main>
+          <GesturesView
+            settings={gestureSettings}
+            status={gestures.status}
+            canvas={gestures.canvas}
+            record={gestures.record}
+            onCustoms={(customGestures) =>
+              update((config) => ({
+                ...config,
+                settings: { ...config.settings, customGestures },
+              }))
+            }
+            onSettings={setGestures}
+            onControl={(id, control) =>
+              update((config) => {
+                const profile = findProfile(config, position);
+                return updateProfile(config, {
+                  ...profile,
+                  gestures: { ...profile.gestures, [id]: control },
+                });
+              })
+            }
+          />
         )}
 
         {view === "setup" && (
@@ -234,51 +280,56 @@ function Main({ initial }: { initial: AppState }) {
               pressed={pressed}
               wheel={wheel}
               bundled={initial.bundledFirmware}
-              onDone={() => {
-                update((config) => ({
-                  ...config,
-                  settings: { ...config.settings, setupDone: true },
-                }));
-                setView("deck");
-              }}
+              onDone={
+                config.settings.setupDone
+                  ? undefined
+                  : () => {
+                      update((config) => ({
+                        ...config,
+                        settings: { ...config.settings, setupDone: true },
+                      }));
+                      setView("deck");
+                    }
+              }
             />
           </main>
         )}
 
-        {view === "settings" && (
-          <main>
-            <SettingsView
-              config={config}
-              profile={position.profile}
-              autostart={initial.autostart}
-              hasObsPassword={initial.hasObsPassword}
-              hasHomeAssistantToken={initial.hasHomeAssistantToken}
-              onReloadPlugins={loadPlugins}
-              onSetup={() => setView("setup")}
-              onSettings={(settings) => update((config) => ({ ...config, settings }))}
-              onImport={(profile) => {
-                update((config) => ({ ...config, profiles: [...config.profiles, profile] }));
-                void move({ profile: profile.id, page: profile.pages[0].id });
-                setView("deck");
-              }}
-              onNotice={setNotice}
-            />
-            <footer className="muted">
-              {t.version} {initial.version}
-              {initial.simulator && ` · ${t.simulated}`}
-            </footer>
-          </main>
-        )}
+        {/* Oculto en vez de quitado: recuerda qué contraseñas se han guardado */}
+        <main hidden={view !== "settings"}>
+          <SettingsView
+            config={config}
+            profile={position.profile}
+            autostart={initial.autostart}
+            hasObsPassword={initial.hasObsPassword}
+            hasHomeAssistantToken={initial.hasHomeAssistantToken}
+            onReloadPlugins={loadPlugins}
+            onSettings={(settings) => update((config) => ({ ...config, settings }))}
+            onImport={(profile) => {
+              update((config) => ({ ...config, profiles: [...config.profiles, profile] }));
+              void move({ profile: profile.id, page: profile.pages[0].id });
+              setView("deck");
+            }}
+            onNotice={setNotice}
+          />
+          <footer className="narrow muted">
+            {t.version} {initial.version}
+            {initial.simulator && ` · ${t.simulated}`}
+          </footer>
+        </main>
       </div>
     </DeckContext>
   );
 }
 
-function DevicePill({ status }: { status: DeviceStatus }) {
+function DeviceState({ status }: { status: DeviceStatus }) {
   return (
-    <span className={`pill ${status.state}`} role="status">
-      {t.status[status.state]}
-      {status.state !== "searching" && ` · ${status.port}`}
-    </span>
+    <div className={`device ${status.state}`} title={t.status[status.state]}>
+      <span className="dot" />
+      <span role="status">
+        {t.status[status.state]}
+        {status.state !== "searching" && <small>{status.port}</small>}
+      </span>
+    </div>
   );
 }
