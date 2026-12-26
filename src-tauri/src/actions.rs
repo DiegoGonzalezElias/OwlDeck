@@ -1,12 +1,14 @@
 //! Acciones que puede ejecutar un control. Debe coincidir con `Action` en `src/config.ts`.
 
-use std::{process::Command, thread, time::Duration};
+use std::{collections::BTreeMap, process::Command, thread, time::Duration};
 
 use serde::{Deserialize, Serialize};
 
 use crate::{
     audio,
     engine::Destination,
+    http,
+    integrations::Integrations,
     keyboard,
     obs::{self, Obs},
 };
@@ -48,6 +50,18 @@ pub enum Action {
         id: String,
     },
     ToggleMicrophone,
+    Http(http::Request),
+    /// Servicio como `light.toggle`.
+    HomeAssistant {
+        service: String,
+        entity: String,
+    },
+    Plugin {
+        plugin: String,
+        action: String,
+        #[serde(default)]
+        values: BTreeMap<String, String>,
+    },
     Obs {
         request: obs::Command,
     },
@@ -58,6 +72,7 @@ pub trait Context {
     fn navigate(&self, destination: Destination);
     fn microphone(&self, muted: bool);
     fn obs(&self) -> &Obs;
+    fn integrations(&self) -> &Integrations;
 }
 
 /// Para probar la app sin tocar el sistema.
@@ -109,6 +124,15 @@ fn run_external(action: &Action, context: &impl Context) -> Result<(), String> {
             context.obs().run(request.clone());
             Ok(())
         }
+        Action::Http(request) => http::send(request),
+        Action::HomeAssistant { service, entity } => {
+            context.integrations().home_assistant(service, entity)
+        }
+        Action::Plugin {
+            plugin,
+            action,
+            values,
+        } => context.integrations().run_plugin(plugin, action, values),
         Action::Page { .. } | Action::Back | Action::Profile { .. } => Ok(()),
     }
 }
@@ -153,12 +177,15 @@ mod tests {
         fn obs(&self) -> &Obs {
             unreachable!()
         }
+        fn integrations(&self) -> &Integrations {
+            unreachable!()
+        }
     }
 
     #[test]
     fn formato_json_estable() {
         // Los archivos guardados dependen de estos nombres
-        let json = r#"[{"type":"hotkey","keys":["Control","m"]},{"type":"media","key":"next"},{"type":"open","target":"https://example.com","arguments":""},{"type":"volume","change":-5},{"type":"delay","ms":10},{"type":"back"},{"type":"toggleMicrophone"},{"type":"obs","request":{"command":"scene","name":"Juego"}},{"type":"obs","request":{"command":"toggleRecord"}}]"#;
+        let json = r#"[{"type":"hotkey","keys":["Control","m"]},{"type":"media","key":"next"},{"type":"open","target":"https://example.com","arguments":""},{"type":"volume","change":-5},{"type":"delay","ms":10},{"type":"back"},{"type":"toggleMicrophone"},{"type":"obs","request":{"command":"scene","name":"Juego"}},{"type":"obs","request":{"command":"toggleRecord"}},{"type":"http","method":"POST","url":"http://x","headers":{},"body":"{}"}]"#;
         let actions: Vec<Action> = serde_json::from_str(json).unwrap();
         assert_eq!(serde_json::to_string(&actions).unwrap(), json);
     }

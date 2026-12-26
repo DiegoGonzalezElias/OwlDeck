@@ -1,9 +1,9 @@
-import { useState } from "react";
 import { setObsPassword } from "../api";
 import type { ObsSettings } from "../config";
 import { useDeck } from "../DeckContext";
 import { t } from "../i18n";
 import { NumberInput } from "./ActionList";
+import { SecretInput } from "./SecretInput";
 
 export function ObsSettingsForm({
   settings,
@@ -17,8 +17,6 @@ export function ObsSettingsForm({
   onError: (text: string) => void;
 }) {
   const { obs } = useDeck();
-  const [password, setPassword] = useState("");
-  const [saved, setSaved] = useState(hasPassword);
 
   return (
     <>
@@ -53,30 +51,12 @@ export function ObsSettingsForm({
               />
             </label>
           </div>
-          <form
-            className="row"
-            onSubmit={(event) => {
-              event.preventDefault();
-              setObsPassword(password).then(
-                () => {
-                  setSaved(password !== "");
-                  setPassword("");
-                },
-                (error: unknown) => onError(String(error)),
-              );
-            }}
-          >
-            <input
-              className="grow"
-              type="password"
-              autoComplete="off"
-              aria-label={t.obs.password}
-              placeholder={saved ? t.obs.passwordSaved : t.obs.password}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-            <button type="submit">{t.obs.save}</button>
-          </form>
+          <SecretInput
+            label={t.obs.password}
+            saved={hasPassword}
+            onSave={setObsPassword}
+            onError={onError}
+          />
           <p className="muted">{t.obs.passwordHelp}</p>
         </>
       ) : (

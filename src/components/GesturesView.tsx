@@ -1,29 +1,40 @@
 import { useEffect, useState, type RefObject } from "react";
-import { EMPTY_CONTROL, type Control, type GestureSettings } from "../config";
+import { EMPTY_CONTROL, type Control, type CustomGesture, type GestureSettings } from "../config";
 import { describe } from "../describe";
 import { useDeck } from "../DeckContext";
 import { listWebcams } from "../gestures/camera";
 import type { GestureStatus } from "../gestures/useGestures";
 import { t } from "../i18n";
 import { ControlEditor } from "./ControlEditor";
+import { CustomGestures, SAMPLES } from "./CustomGestures";
 
-const GESTURES = Object.keys(t.gestures.names);
-const HAND_SHAPES = GESTURES.filter((id) => /^[A-Z]/.test(id));
+const BUILT_IN = Object.keys(t.gestures.names);
+const HAND_SHAPES = BUILT_IN.filter((id) => /^[A-Z]/.test(id));
+const BUTTONS = [0, 1, 2, 3];
 
 export function GesturesView({
   settings,
   status,
   canvas,
+  record,
   onSettings,
   onControl,
+  onCustoms,
 }: {
   settings: GestureSettings;
   status: GestureStatus;
   canvas: RefObject<HTMLCanvasElement | null>;
+  record: (count: number) => Promise<number[][] | null>;
   onSettings: (settings: GestureSettings) => void;
   onControl: (id: string, control: Control) => void;
+  onCustoms: (customs: CustomGesture[]) => void;
 }) {
-  const { profile, profiles } = useDeck();
+  const { profile, profiles, customGestures } = useDeck();
+  const gestureName = (id: string) =>
+    customGestures.find((custom) => custom.id === id)?.name ?? builtInName(id);
+  const gestures = [...BUILT_IN, ...customGestures.map(({ id }) => id)];
+  /** Botón con el que se combina; vacío, ninguno. */
+  const [button, setButton] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [webcams, setWebcams] = useState<{ id: string; name: string }[]>([]);
   const set = (change: Partial<GestureSettings>) => onSettings({ ...settings, ...change });
@@ -161,7 +172,7 @@ export function GesturesView({
               value={settings.activationButton}
               onChange={(event) => set({ activationButton: Number(event.target.value) })}
             >
-              {[0, 1, 2, 3].map((index) => (
+              {BUTTONS.map((index) => (
                 <option key={index} value={index}>
                   {t.deck.button} {index + 1}
                 </option>
@@ -170,27 +181,45 @@ export function GesturesView({
           )}
           <p className="muted">{t.gestures.activationHelp[settings.activation]}</p>
         </fieldset>
+        <CustomGestures
+          customs={customGestures}
+          cameraOn={on}
+          record={() => record(SAMPLES)}
+          onChange={onCustoms}
+        />
       </div>
 
       <div className="stack">
         <h2>
           {t.gestures.title}: {profile.name}
         </h2>
+        <label>
+          {t.gestures.combine}{" "}
+          <select value={button} onChange={(event) => setButton(event.target.value)}>
+            <option value="">{t.gestures.alone}</option>
+            {BUTTONS.map((index) => (
+              <option key={index} value={`+${index}`}>
+                {t.gestures.withButton} {index + 1}
+              </option>
+            ))}
+          </select>
+        </label>
         <div className="gestures">
-          {GESTURES.map((id) => {
+          {gestures.map((id) => {
             const isActivation =
-              settings.activation === "gesture" && settings.activationGesture === id;
+              !button && settings.activation === "gesture" && settings.activationGesture === id;
+            const key = id + button;
             return (
               <button
                 type="button"
                 key={id}
-                disabled={isActivation}
+                disabled={isActivation || (id === "pinch" && button !== "")}
                 aria-pressed={selected === id}
                 onClick={() => setSelected(selected === id ? null : id)}
               >
                 <b>{gestureName(id)}</b>
                 <span className="muted">
-                  {isActivation ? t.gestures.isActivation : summary(profile.gestures[id])}
+                  {isActivation ? t.gestures.isActivation : summary(profile.gestures[key])}
                 </span>
               </button>
             );
@@ -198,11 +227,14 @@ export function GesturesView({
         </div>
         {selected && (
           <ControlEditor
-            key={`${profile.id}/${selected}`}
+            key={`${profile.id}/${selected}${button}`}
             kind={selected === "pinch" ? "pinch" : "gesture"}
-            title={gestureName(selected)}
-            control={profile.gestures[selected] ?? EMPTY_CONTROL}
-            onChange={(control) => onControl(selected, control)}
+            title={
+              gestureName(selected) +
+              (button && ` + ${t.deck.button} ${Number(button.slice(1)) + 1}`)
+            }
+            control={profile.gestures[selected + button] ?? EMPTY_CONTROL}
+            onChange={(control) => onControl(selected + button, control)}
           />
         )}
       </div>
@@ -210,7 +242,7 @@ export function GesturesView({
   );
 }
 
-export function gestureName(id: string): string {
+function builtInName(id: string): string {
   return (t.gestures.names as Record<string, string>)[id] ?? t.gestures.unknown;
 }
 

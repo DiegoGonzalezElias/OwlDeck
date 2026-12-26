@@ -10,7 +10,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{actions::Action, obs};
+use crate::{actions::Action, obs, plugins::PluginSettings};
 
 pub const VERSION: u32 = 1;
 
@@ -30,6 +30,23 @@ pub struct Settings {
     pub close_to_tray: bool,
     pub obs: obs::Settings,
     pub gestures: GestureSettings,
+    /// Dirección de Home Assistant; vacía si no se usa.
+    pub home_assistant: String,
+    pub plugins: BTreeMap<String, PluginSettings>,
+    /// Los reconoce la interfaz, que compara la mano con las muestras.
+    pub custom_gestures: Vec<CustomGesture>,
+    /// `system`, `dark` o `light`.
+    pub theme: String,
+    /// Color de realce, como `#38bdf8`; vacío, el del tema.
+    pub accent: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomGesture {
+    pub id: String,
+    pub name: String,
+    pub samples: Vec<Vec<f32>>,
 }
 
 /// Los usa la interfaz, que es quien procesa la imagen (`src/gestures`).
@@ -76,6 +93,11 @@ impl Default for Settings {
             close_to_tray: true,
             obs: obs::Settings::default(),
             gestures: GestureSettings::default(),
+            home_assistant: String::new(),
+            plugins: BTreeMap::new(),
+            custom_gestures: vec![],
+            theme: "dark".into(),
+            accent: String::new(),
         }
     }
 }
@@ -90,6 +112,7 @@ pub struct Profile {
     #[serde(default)]
     pub apps: Vec<String>,
     /// Lo que hace cada gesto (`Victory`, `swipeLeft`, `pinch`…), en cualquier página.
+    /// `Victory+0` es el gesto con el botón 0 pulsado.
     #[serde(default)]
     pub gestures: BTreeMap<String, Control>,
 }

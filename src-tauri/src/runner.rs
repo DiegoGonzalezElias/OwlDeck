@@ -16,6 +16,7 @@ use crate::{
     config::{Config, write_atomic},
     device::{Device, Status},
     engine::{Core, Destination, Effect, External, Position},
+    integrations::Integrations,
     obs::{self, Obs},
     protocol::{HostMessage, Input},
 };
@@ -49,6 +50,7 @@ pub struct Snapshot {
 struct ActionContext {
     engine: Sender<Message>,
     obs: Obs,
+    integrations: Integrations,
 }
 
 impl actions::Context for ActionContext {
@@ -63,6 +65,10 @@ impl actions::Context for ActionContext {
     fn obs(&self) -> &Obs {
         &self.obs
     }
+
+    fn integrations(&self) -> &Integrations {
+        &self.integrations
+    }
 }
 
 pub struct Runner {
@@ -70,6 +76,7 @@ pub struct Runner {
     pub device: Device,
     pub core: Core,
     pub obs: Obs,
+    pub integrations: Integrations,
     pub engine: Sender<Message>,
     pub messages: Receiver<Message>,
     /// Recuerda el último perfil usado.
@@ -159,6 +166,7 @@ impl Runner {
                 let context = ActionContext {
                     engine: self.engine.clone(),
                     obs: self.obs.clone(),
+                    integrations: self.integrations.clone(),
                 };
                 thread::spawn(move || {
                     if let Err(error) = actions::run(&list, &context) {

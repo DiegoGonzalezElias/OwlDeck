@@ -40,6 +40,12 @@ export function describe(action: Action, profiles: Profile[] = []): string {
     case "back":
     case "toggleMicrophone":
       return name;
+    case "http":
+      return `${action.method} ${action.url}`;
+    case "homeAssistant":
+      return `${name}: ${action.service} ${action.entity}`;
+    case "plugin":
+      return `${name}: ${action.plugin} · ${action.action}`;
     case "obs": {
       const { request } = action;
       const detail =

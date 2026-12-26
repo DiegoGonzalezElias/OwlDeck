@@ -3,9 +3,10 @@ import { EMPTY_CONTROL, newLed, type Control, type Led, type Wheel } from "../co
 import { useDeck } from "../DeckContext";
 import { t } from "../i18n";
 import { ActionList } from "./ActionList";
+import { isImage } from "./Icon";
+import { IconPicker } from "./IconPicker";
 import { SuggestInput } from "./SuggestInput";
 
-const ICONS = "🎙️ 🔇 🔊 ⏯️ ⏭️ ⏮️ 🎬 🎥 🔴 📡 💡 🌐 📁 📝 📷 🎮 💬 📧 🔒 🏠 ⭐ 🦉".split(" ");
 const TEST_DELAY = 2000;
 
 export function ControlEditor({
@@ -51,24 +52,13 @@ export function ControlEditor({
               {t.editor.icon}
               <input
                 className="icon-input"
-                value={control.icon}
+                value={isImage(control.icon) ? "" : control.icon}
                 maxLength={8}
                 onChange={(event) => onChange({ ...control, icon: event.target.value })}
               />
             </label>
           </div>
-          <div className="icons">
-            {ICONS.map((icon) => (
-              <button
-                type="button"
-                key={icon}
-                aria-label={`${t.editor.icon} ${icon}`}
-                onClick={() => onChange({ ...control, icon })}
-              >
-                {icon}
-              </button>
-            ))}
-          </div>
+          <IconPicker icon={control.icon} onChange={(icon) => onChange({ ...control, icon })} />
         </>
       )}
 

@@ -22,6 +22,11 @@ const CONNECTED: DeviceStatus = {
 const CONFIG: Config = {
   version: 1,
   settings: {
+    homeAssistant: "",
+    plugins: {},
+    customGestures: [],
+    theme: "dark",
+    accent: "",
     closeToTray: true,
     obs: { enabled: false, host: "localhost", port: 4455 },
     gestures: {
@@ -85,6 +90,8 @@ function mockCore(changes: Partial<AppState> = {}, answers: Record<string, unkno
     config: CONFIG,
     live: LIVE,
     hasObsPassword: false,
+    hasHomeAssistantToken: false,
+    canDetectApps: true,
     warning: null,
     autostart: false,
     ...changes,
@@ -92,7 +99,9 @@ function mockCore(changes: Partial<AppState> = {}, answers: Record<string, unkno
   mockIPC(
     (command, args) => {
       calls.push({ command, args });
-      return command === "app_state" ? state : answers[command];
+      if (command === "app_state") return state;
+      if (command === "plugins") return answers.plugins ?? { plugins: [], errors: [] };
+      return answers[command];
     },
     { shouldMockEvents: true },
   );
@@ -208,6 +217,27 @@ test("asigna una acción a un gesto en el perfil", async () => {
       { type: "media", key: "playPause" },
     ]),
   );
+});
+
+test("un plugin enseña a dónde se conecta y hay que aprobarlo", async () => {
+  const manifest = {
+    id: "luz",
+    name: "Luz",
+    description: "",
+    hosts: ["{{servidor}}"],
+    settings: [{ key: "servidor", label: "Servidor", default: "10.0.0.5", secret: false }],
+    actions: [],
+  };
+  const plugin = { manifest, fingerprint: "abc", savedSecrets: [] };
+  const { saved } = mockCore({}, { plugins: { plugins: [plugin], errors: [] } });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: t.nav.settings }));
+  const card = await screen.findByRole("group", { name: "Luz" });
+  expect(card.textContent).toContain("10.0.0.5 (Servidor)");
+  const approve = screen.getByLabelText<HTMLInputElement>(t.integrations.approve);
+  expect(approve.checked).toBe(false);
+  fireEvent.click(approve);
+  await waitFor(() => expect(saved()?.settings.plugins.luz.approved).toBe("abc"));
 });
 
 test("si la cámara falla, se apaga y se explica", async () => {

@@ -68,7 +68,7 @@ function ActionFields({
   action: Action;
   onChange: (action: Action) => void;
 }) {
-  const { profiles, profile, obs } = useDeck();
+  const { profiles, profile, obs, plugins } = useDeck();
   switch (action.type) {
     case "hotkey":
       return <HotkeyInput keys={action.keys} onChange={(keys) => onChange({ ...action, keys })} />;
@@ -123,6 +123,7 @@ function ActionFields({
             value={action.arguments}
             onChange={(event) => onChange({ ...action, arguments: event.target.value })}
           />
+          <p className="muted">{t.actions.openHelp}</p>
         </>
       );
     case "volume":
@@ -173,6 +174,95 @@ function ActionFields({
     case "back":
     case "toggleMicrophone":
       return null;
+    case "http":
+      return (
+        <>
+          <div className="row">
+            <select
+              aria-label="Método"
+              value={action.method}
+              onChange={(event) => onChange({ ...action, method: event.target.value })}
+            >
+              {["GET", "POST", "PUT", "DELETE"].map((method) => (
+                <option key={method}>{method}</option>
+              ))}
+            </select>
+            <input
+              className="grow"
+              aria-label={t.actions.url}
+              placeholder={t.actions.url}
+              value={action.url}
+              onChange={(event) => onChange({ ...action, url: event.target.value })}
+            />
+          </div>
+          <textarea
+            aria-label={t.actions.body}
+            placeholder={t.actions.body}
+            rows={2}
+            value={action.body}
+            onChange={(event) => onChange({ ...action, body: event.target.value })}
+          />
+          <p className="muted">{t.actions.httpHelp}</p>
+        </>
+      );
+    case "homeAssistant":
+      return (
+        <>
+          <input
+            aria-label={t.actions.service}
+            placeholder={t.actions.service}
+            value={action.service}
+            onChange={(event) => onChange({ ...action, service: event.target.value })}
+          />
+          <input
+            aria-label={t.actions.entity}
+            placeholder={t.actions.entity}
+            value={action.entity}
+            onChange={(event) => onChange({ ...action, entity: event.target.value })}
+          />
+        </>
+      );
+    case "plugin": {
+      if (plugins.plugins.length === 0) return <p className="muted">{t.actions.noPlugins}</p>;
+      const manifest = plugins.plugins.find((p) => p.manifest.id === action.plugin)?.manifest;
+      const chosen = manifest?.actions.find(({ id }) => id === action.action);
+      return (
+        <>
+          <select
+            aria-label={t.actions.choosePlugin}
+            value={chosen ? `${action.plugin}/${action.action}` : ""}
+            onChange={(event) => {
+              const [plugin, id] = event.target.value.split("/");
+              onChange({ ...action, plugin, action: id, values: {} });
+            }}
+          >
+            <option value="" disabled>
+              {t.actions.choosePlugin}
+            </option>
+            {plugins.plugins.map(({ manifest }) => (
+              <optgroup key={manifest.id} label={manifest.name}>
+                {manifest.actions.map(({ id, name }) => (
+                  <option key={id} value={`${manifest.id}/${id}`}>
+                    {name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          {chosen?.fields.map(({ key, label, default: initial }) => (
+            <input
+              key={key}
+              aria-label={label}
+              placeholder={initial ? `${label}: ${initial}` : label}
+              value={action.values[key] ?? ""}
+              onChange={(event) =>
+                onChange({ ...action, values: { ...action.values, [key]: event.target.value } })
+              }
+            />
+          ))}
+        </>
+      );
+    }
     case "obs": {
       const { request } = action;
       const set = (request: ObsCommand) => onChange({ ...action, request });

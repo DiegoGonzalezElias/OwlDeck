@@ -17,11 +17,13 @@ import { ConfirmButton } from "./ConfirmButton";
 export function ProfileBar({
   config,
   position,
+  canDetectApps,
   onUpdate,
   onMove,
 }: {
   config: Config;
   position: Position;
+  canDetectApps: boolean;
   onUpdate: (change: (config: Config) => Config) => void;
   onMove: (position: Position) => Promise<void>;
 }) {
@@ -133,7 +135,9 @@ export function ProfileBar({
                   <option key={app}>{app}</option>
                 ))}
             </select>
-            <p className="muted">{t.profiles.appsHelp}</p>
+            <p className="muted">
+              {canDetectApps ? t.profiles.appsHelp : t.profiles.appsUnavailable}
+            </p>
           </div>
           <label>
             {t.profiles.pageName}

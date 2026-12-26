@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
-import type { ObsState } from "./api";
-import type { Profile } from "./config";
+import type { InstalledPlugins, ObsState } from "./api";
+import type { CustomGesture, Profile } from "./config";
 
 /** Lo que necesitan los editores de acciones para ofrecer opciones. */
 export interface Deck {
@@ -8,6 +8,8 @@ export interface Deck {
   /** Perfil que se está editando. */
   profile: Profile;
   obs: ObsState;
+  plugins: InstalledPlugins;
+  customGestures: CustomGesture[];
 }
 
 export const DeckContext = createContext<Deck | null>(null);

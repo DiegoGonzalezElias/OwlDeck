@@ -3,6 +3,7 @@ import { exportProfile, readProfile, setAutostart, type ImportedProfile } from "
 import { allActions, withNewIds, type Config, type Profile, type Settings } from "../config";
 import { describe } from "../describe";
 import { t } from "../i18n";
+import { Integrations } from "./Integrations";
 import { ObsSettingsForm } from "./ObsSettings";
 
 export function SettingsView({
@@ -10,6 +11,8 @@ export function SettingsView({
   profile,
   autostart,
   hasObsPassword,
+  hasHomeAssistantToken,
+  onReloadPlugins,
   onSettings,
   onImport,
   onNotice,
@@ -18,6 +21,8 @@ export function SettingsView({
   profile: string;
   autostart: boolean;
   hasObsPassword: boolean;
+  hasHomeAssistantToken: boolean;
+  onReloadPlugins: () => void;
   onSettings: (settings: Settings) => void;
   onImport: (profile: Profile) => void;
   onNotice: (text: string) => void;
@@ -51,11 +56,50 @@ export function SettingsView({
         {t.settings.closeToTray}
       </label>
 
+      <div className="row">
+        <label>
+          {t.settings.theme}{" "}
+          <select
+            value={settings.theme}
+            onChange={(event) =>
+              onSettings({ ...settings, theme: event.target.value as Settings["theme"] })
+            }
+          >
+            {Object.entries(t.settings.themes).map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t.settings.accent}{" "}
+          <input
+            type="color"
+            value={settings.accent || "#38bdf8"}
+            onChange={(event) => onSettings({ ...settings, accent: event.target.value })}
+          />
+        </label>
+        {settings.accent && (
+          <button type="button" onClick={() => onSettings({ ...settings, accent: "" })}>
+            {t.settings.defaultAccent}
+          </button>
+        )}
+      </div>
+
       <ObsSettingsForm
         settings={settings.obs}
         hasPassword={hasObsPassword}
         onChange={(obs) => onSettings({ ...settings, obs })}
         onError={onNotice}
+      />
+
+      <Integrations
+        settings={settings}
+        hasHomeAssistantToken={hasHomeAssistantToken}
+        onSettings={onSettings}
+        onError={onNotice}
+        onReload={onReloadPlugins}
       />
 
       <h2>{t.settings.profiles}</h2>

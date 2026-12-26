@@ -246,7 +246,32 @@ impl Core {
         }
     }
 
+    /// Si hay algún gesto que se hace con este botón pulsado.
+    fn combines(&self, button: &str) -> bool {
+        let Some(index) = button.strip_prefix("button:") else {
+            return false;
+        };
+        self.profile()
+            .gestures
+            .iter()
+            .any(|(id, control)| !control.press.is_empty() && id.ends_with(&format!("+{index}")))
+    }
+
     pub fn gesture(&mut self, id: &str) -> Vec<Effect> {
+        for index in 0..self.buttons.len() {
+            if !self.buttons[index] {
+                continue;
+            }
+            let combined = self.profile().gestures.get(&format!("{id}+{index}"));
+            if let Some(control) = combined.filter(|control| !control.press.is_empty()) {
+                let effect = Effect::Run(control.press.clone());
+                // El botón ya ha servido: al soltarlo no hace lo suyo
+                if let Some(pressing) = self.pressing.get_mut(&format!("button:{index}")) {
+                    pressing.phase = Phase::Done;
+                }
+                return vec![effect];
+            }
+        }
         match self.profile().gestures.get(id) {
             Some(control) if !control.press.is_empty() => {
                 vec![Effect::Run(control.press.clone())]
@@ -314,18 +339,18 @@ impl Core {
             return vec![Effect::Run(pressing.control.double.clone())];
         }
         let mut effects = self.tick(now); // una espera ya vencida cuenta como pulsación simple
-        let Some(control) = self.page().controls.get(id).cloned() else {
-            return effects;
-        };
+        let control = self.page().controls.get(id).cloned().unwrap_or_default();
+        // Si combina con gestos, mantenerlo pulsado no debe hacer nada más
+        let combines = self.combines(id);
         // Sin doble ni larga no hay nada que esperar: se ejecuta al pulsar
-        let phase = if control.double.is_empty() && control.long.is_empty() {
+        let phase = if !combines && control.double.is_empty() && control.long.is_empty() {
             if !control.press.is_empty() {
                 effects.push(Effect::Run(control.press.clone()));
             }
             Phase::Done
         } else {
             Phase::Down {
-                long_at: (!control.long.is_empty()).then(|| now + LONG_PRESS),
+                long_at: (!combines && !control.long.is_empty()).then(|| now + LONG_PRESS),
             }
         };
         self.pressing.insert(id.into(), Pressing { control, phase });
@@ -712,6 +737,36 @@ mod tests {
         assert_eq!(core.leds(), [true, true]);
         core.set_armed(false);
         assert_eq!(core.leds(), [false, false]);
+    }
+
+    #[test]
+    fn gesto_con_un_boton_pulsado() {
+        let mut core = core(Control {
+            press: action("boton"),
+            long: action("larga"),
+            ..Default::default()
+        });
+        let gesture = |name: &str| Control {
+            press: action(name),
+            ..Default::default()
+        };
+        let mut config = core.config.clone();
+        config.profiles[0].gestures = [
+            ("Victory".to_string(), gesture("solo")),
+            ("Victory+0".to_string(), gesture("juntos")),
+        ]
+        .into();
+        core.set_config(config);
+        let t = Instant::now();
+        assert_eq!(core.gesture("Victory"), run("solo"));
+        // Sin gesto, el botón actúa al soltarlo
+        assert_eq!(core.input(button(true), t), []);
+        assert_eq!(core.next_deadline(), None);
+        assert_eq!(core.input(button(false), t + ms(900)), run("boton"));
+        // Con gesto, solo la combinación
+        core.input(button(true), t + ms(1000));
+        assert_eq!(core.gesture("Victory"), run("juntos"));
+        assert_eq!(core.input(button(false), t + ms(1900)), []);
     }
 
     #[test]

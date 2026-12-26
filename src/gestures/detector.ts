@@ -56,7 +56,7 @@ function isPinching(points: Point[], already: boolean): boolean {
 }
 
 export class Detector {
-  /** Con activación por botón: si está pulsado. */
+  /** Si está pulsado el botón de activación, o uno que combina con gestos. */
   buttonHeld = false;
 
   private armedUntil = 0;
@@ -70,11 +70,12 @@ export class Detector {
   constructor(public options: DetectorOptions) {}
 
   isArmed(time: number): boolean {
+    if (this.buttonHeld) return true;
     switch (this.options.activation) {
       case "none":
         return true;
       case "button":
-        return this.buttonHeld;
+        return false;
       case "gesture":
         return time < this.armedUntil;
     }
@@ -155,7 +156,7 @@ export class Detector {
     this.candidate.seen = time;
     if (time - this.candidate.since < holdMs) return [];
 
-    if (activation === "gesture" && id === activationGesture) {
+    if (activation === "gesture" && !this.buttonHeld && id === activationGesture) {
       this.armedUntil = time + ARMED_MS;
       this.spent = { id, seen: time };
       this.candidate = null;

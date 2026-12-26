@@ -11,6 +11,9 @@ export interface AppState {
   config: Config;
   live: Live;
   hasObsPassword: boolean;
+  hasHomeAssistantToken: boolean;
+  /** En Wayland no se puede saber qué aplicación está activa. */
+  canDetectApps: boolean;
   warning: string | null;
   autostart: boolean;
 }
@@ -52,6 +55,31 @@ export type DeviceInput =
   | { kind: "button"; index: number; pressed: boolean }
   | { kind: "wheel"; index: number; position: number };
 
+export interface Field {
+  key: string;
+  label: string;
+  default: string;
+  secret: boolean;
+}
+
+export interface Plugin {
+  manifest: {
+    id: string;
+    name: string;
+    description: string;
+    hosts: string[];
+    settings: Field[];
+    actions: { id: string; name: string; fields: Field[] }[];
+  };
+  fingerprint: string;
+  savedSecrets: string[];
+}
+
+export interface InstalledPlugins {
+  plugins: Plugin[];
+  errors: string[];
+}
+
 export interface ImportedProfile {
   profile: Profile;
   skipped: string[];
@@ -70,6 +98,10 @@ export const cameraActive = (active: boolean) => invoke<void>("camera_active", {
 export const startBoardCamera = (images: Channel<ArrayBuffer>) =>
   invoke<void>("start_board_camera", { images });
 export const stopBoardCamera = () => invoke<void>("stop_board_camera");
+export const setSecret = (name: string, value: string) =>
+  invoke<void>("set_secret", { name, value });
+export const installedPlugins = () => invoke<InstalledPlugins>("plugins");
+export const openPluginsFolder = () => invoke<void>("open_plugins_folder");
 export const recentApps = () => invoke<string[]>("recent_apps");
 export const setAutostart = (enabled: boolean) => invoke<void>("set_autostart", { enabled });
 export const exportProfile = (id: string) => invoke<boolean>("export_profile", { id });

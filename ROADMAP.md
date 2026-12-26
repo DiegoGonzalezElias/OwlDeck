@@ -167,12 +167,12 @@ con movimientos simulados.
 
 ### Fase 5 · Extensiones y pulido, v0.4 (L)
 
-- [ ] API de plugins con permisos explícitos.
-- [ ] Integraciones: Home Assistant, HTTP/webhooks y Spotify.
-- [ ] Combinaciones: gesto + botón, o gestos distintos según el perfil.
-- [ ] Gestos personalizados grabados por el usuario.
-- [ ] LED RGB, zumbador y LDR como módulos opcionales, mediante expansor I²C.
-- [ ] Biblioteca de iconos y temas.
+- [x] [Plugins](docs/plugins.md) con permisos explícitos. Solo describen peticiones HTTP, no ejecutan código.
+- [x] Integraciones: Home Assistant, HTTP/webhooks y Spotify (teclas multimedia y direcciones `spotify:`; su API pediría una cuenta de desarrollador).
+- [x] Combinaciones: gesto + botón, o gestos distintos según el perfil.
+- [x] Gestos personalizados grabados por el usuario.
+- [ ] LED RGB, zumbador y LDR como módulos opcionales, mediante expansor I²C. Pendiente de montarlos.
+- [x] Biblioteca de iconos y temas.
 
 ### Fase 6 · Versión 1.0 (M)
 

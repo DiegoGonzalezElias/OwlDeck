@@ -2,6 +2,7 @@
 
 use keyring::{Entry, Error};
 
+#[derive(Clone)]
 pub struct Credentials {
     service: &'static str,
 }
@@ -23,7 +24,7 @@ impl Credentials {
         Entry::new(self.service, name)
     }
 
-    fn get(&self, name: &str) -> String {
+    pub fn get(&self, name: &str) -> String {
         match self.entry(name).and_then(|entry| entry.get_password()) {
             Ok(password) => password,
             Err(Error::NoEntry) => String::new(),
@@ -35,7 +36,7 @@ impl Credentials {
     }
 
     /// Vacía, la borra.
-    fn set(&self, name: &str, password: &str) -> Result<(), String> {
+    pub fn set(&self, name: &str, password: &str) -> Result<(), String> {
         let result = self.entry(name).and_then(|entry| match password {
             "" => match entry.delete_credential() {
                 Err(Error::NoEntry) => Ok(()),

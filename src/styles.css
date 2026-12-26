@@ -1,5 +1,7 @@
 :root {
   color-scheme: dark;
+  --on: #075985;
+  --good: #14532d;
   --background: #0f172a;
   --panel: #1e293b;
   --line: #334155;
@@ -9,6 +11,18 @@
   font-family: system-ui, sans-serif;
   color: var(--text);
   background: var(--background);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --background: #f8fafc;
+  --panel: #ffffff;
+  --line: #cbd5e1;
+  --text: #0f172a;
+  --muted: #475569;
+  --accent: #0284c7;
+  --on: #bae6fd;
+  --good: #bbf7d0;
 }
 
 * {
@@ -59,7 +73,7 @@ button:disabled {
   outline-offset: 1px;
 }
 
-input:not([type="checkbox"], [type="number"], [type="range"]),
+input:not([type="checkbox"], [type="number"], [type="range"], [type="color"]),
 textarea {
   width: 100%;
 }
@@ -90,6 +104,7 @@ textarea {
 }
 
 .primary {
+  color: #fff;
   background: #0369a1;
   border-color: var(--accent);
 }
@@ -141,11 +156,12 @@ nav button[aria-current="true"] {
 }
 
 .pill.connected {
-  background: #14532d;
+  background: var(--good);
 }
 
 .pill.blocked,
 .pill.incompatible {
+  color: #fff;
   background: #7f1d1d;
 }
 
@@ -155,7 +171,13 @@ nav button[aria-current="true"] {
   justify-content: space-between;
   gap: 1rem;
   padding: 0.6rem 1.25rem;
+  color: #fff;
   background: #713f12;
+}
+
+.notice button {
+  background: transparent;
+  border-color: currentColor;
 }
 
 .split {
@@ -197,6 +219,10 @@ nav button[aria-current="true"] {
   color: var(--muted);
 }
 
+.icon img {
+  object-fit: contain;
+}
+
 .key .icon {
   font-size: 2rem;
   min-height: 2.5rem;
@@ -207,7 +233,7 @@ nav button[aria-current="true"] {
 }
 
 .key.pressed {
-  background: #075985;
+  background: var(--on);
 }
 
 .led {
@@ -236,6 +262,7 @@ nav button[aria-current="true"] {
 }
 
 .pill.camera {
+  color: #fff;
   background: #991b1b;
 }
 
@@ -256,7 +283,7 @@ nav button[aria-current="true"] {
 .armed {
   padding: 0.4rem 0.75rem;
   border-radius: 0.5rem;
-  background: #14532d;
+  background: var(--good);
 }
 
 .gestures {
@@ -351,7 +378,7 @@ nav button[aria-current="true"] {
   gap: 0.5rem;
   padding: 0.6rem;
   border-radius: 0.5rem;
-  background: #ffffff0a;
+  background: color-mix(in srgb, var(--muted) 10%, transparent);
 }
 
 .hotkey {

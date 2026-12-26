@@ -5,10 +5,13 @@ mod config;
 mod credentials;
 mod device;
 mod engine;
+mod http;
 mod import;
+mod integrations;
 mod keyboard;
 mod monitor;
 mod obs;
+mod plugins;
 mod protocol;
 mod runner;
 mod simulator;
@@ -38,8 +41,10 @@ use credentials::Credentials;
 use device::{Device, Event, Status};
 use engine::Core;
 use import::Imported;
+use integrations::{HOME_ASSISTANT, Integrations};
 use monitor::Monitor;
 use obs::Obs;
+use plugins::Installed;
 use protocol::{CameraMode, HostMessage, Input};
 use runner::{Message, Runner, Snapshot};
 use simulator::Simulator;
@@ -64,6 +69,7 @@ struct Deck {
     obs: Obs,
     monitor: Monitor,
     credentials: Credentials,
+    integrations: Integrations,
     config: Mutex<Config>,
     config_path: PathBuf,
     /// Aviso de que la configuración no se pudo leer.
@@ -83,6 +89,9 @@ struct AppState {
     config: Config,
     live: Snapshot,
     has_obs_password: bool,
+    has_home_assistant_token: bool,
+    /// Hay pistas sobre el sistema que la interfaz necesita.
+    can_detect_apps: bool,
     warning: Option<String>,
     autostart: bool,
 }
@@ -98,6 +107,8 @@ fn app_state(app: AppHandle, core: State<Deck>) -> Result<AppState, String> {
         config: core.config.lock().unwrap().clone(),
         live: live.recv().map_err(|error| error.to_string())?,
         has_obs_password: !core.credentials.obs_password().is_empty(),
+        has_home_assistant_token: !core.credentials.get(HOME_ASSISTANT).is_empty(),
+        can_detect_apps: cfg!(windows) || std::env::var_os("WAYLAND_DISPLAY").is_none(),
         warning: core.warning.clone(),
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
     })
@@ -112,6 +123,7 @@ fn save_config(core: State<Deck>, config: Config) -> Result<(), String> {
         core.obs
             .configure(config.settings.obs.clone(), core.credentials.obs_password());
     }
+    core.integrations.configure(config.settings.clone());
     *current = config.clone();
     let _ = core.engine.send(Message::Config(Box::new(config)));
     Ok(())
@@ -129,6 +141,28 @@ fn set_obs_password(core: State<Deck>, password: String) -> Result<(), String> {
     let settings = core.config.lock().unwrap().settings.obs.clone();
     core.obs.configure(settings, password);
     Ok(())
+}
+
+/// Ficha de Home Assistant (`homeAssistant`) o ajuste secreto (`plugin/<id>/<clave>`).
+#[tauri::command]
+fn set_secret(core: State<Deck>, name: String, value: String) -> Result<(), String> {
+    if name != HOME_ASSISTANT && !name.starts_with("plugin/") {
+        return Err("Secreto desconocido".into());
+    }
+    core.credentials.set(&name, &value)
+}
+
+#[tauri::command]
+fn plugins(core: State<Deck>) -> Installed {
+    core.integrations.plugins()
+}
+
+#[tauri::command]
+fn open_plugins_folder(core: State<Deck>) -> Result<(), String> {
+    let folder = &core.integrations.folder;
+    fs::create_dir_all(folder)
+        .and_then(|()| open::that_detached(folder))
+        .map_err(|error| error.to_string())
 }
 
 /// Últimas aplicaciones en primer plano, para elegirlas en un perfil.
@@ -380,8 +414,14 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     if config.settings.obs.enabled {
         obs.configure(config.settings.obs.clone(), credentials.obs_password());
     }
+    let integrations = Integrations::new(
+        config.settings.clone(),
+        credentials.clone(),
+        folder.join("plugins"),
+    );
     Runner {
         app: app.clone(),
+        integrations: integrations.clone(),
         device: device.clone(),
         obs: obs.clone(),
         engine: engine.clone(),
@@ -403,6 +443,7 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         obs,
         monitor,
         credentials,
+        integrations,
         config: Mutex::new(config),
         config_path,
         warning,
@@ -452,6 +493,9 @@ pub fn run() {
             stop_board_camera,
             camera_active,
             set_obs_password,
+            set_secret,
+            plugins,
+            open_plugins_folder,
             recent_apps,
             set_autostart,
             export_profile,

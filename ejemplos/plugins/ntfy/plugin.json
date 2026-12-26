@@ -1,0 +1,19 @@
+{
+  "id": "ntfy",
+  "name": "ntfy",
+  "description": "Envía una notificación a tu móvil con ntfy.sh.",
+  "hosts": ["ntfy.sh"],
+  "settings": [{ "key": "tema", "label": "Tema (topic)" }],
+  "actions": [
+    {
+      "id": "enviar",
+      "name": "Enviar notificación",
+      "fields": [{ "key": "mensaje", "label": "Mensaje", "default": "Aviso de OwlDeck" }],
+      "request": {
+        "method": "POST",
+        "url": "https://ntfy.sh/{{tema}}",
+        "body": "{{mensaje}}"
+      }
+    }
+  ]
+}

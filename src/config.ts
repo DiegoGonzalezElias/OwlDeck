@@ -11,7 +11,16 @@ export type Action =
   | { type: "back" }
   | { type: "profile"; id: string }
   | { type: "toggleMicrophone" }
-  | { type: "obs"; request: ObsCommand };
+  | { type: "obs"; request: ObsCommand }
+  | {
+      type: "http";
+      method: string;
+      url: string;
+      headers: Record<string, string>;
+      body: string;
+    }
+  | { type: "homeAssistant"; service: string; entity: string }
+  | { type: "plugin"; plugin: string; action: string; values: Record<string, string> };
 
 export type ObsCommand =
   | { command: "scene"; name: string }
@@ -57,7 +66,7 @@ export interface Profile {
   pages: Page[];
   /** Aplicaciones que activan este perfil. */
   apps: string[];
-  /** Lo que hace cada gesto, en cualquier página. */
+  /** Lo que hace cada gesto, en cualquier página. `Victory+0`: con el botón 0 pulsado. */
   gestures: Record<string, Control>;
 }
 
@@ -85,6 +94,20 @@ export interface Settings {
   closeToTray: boolean;
   obs: ObsSettings;
   gestures: GestureSettings;
+  /** Dirección; vacía si no se usa. */
+  homeAssistant: string;
+  plugins: Record<string, { approved: string; values: Record<string, string> }>;
+  customGestures: CustomGesture[];
+  theme: "system" | "dark" | "light";
+  /** Vacío, el del tema. */
+  accent: string;
+}
+
+export interface CustomGesture {
+  id: string;
+  name: string;
+  /** Formas de la mano, como las da `shape`. */
+  samples: number[][];
 }
 
 export interface Config {
@@ -131,6 +154,12 @@ export function newAction(type: Action["type"]): Action {
       return { type };
     case "obs":
       return { type, request: newObsCommand("scene") };
+    case "http":
+      return { type, method: "POST", url: "", headers: {}, body: "" };
+    case "homeAssistant":
+      return { type, service: "light.toggle", entity: "" };
+    case "plugin":
+      return { type, plugin: "", action: "", values: {} };
   }
 }
 

@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { appState, on, type AppState, type DeviceStatus, type Live } from "./api";
+import {
+  appState,
+  installedPlugins,
+  on,
+  type InstalledPlugins,
+  type AppState,
+  type DeviceStatus,
+  type Live,
+} from "./api";
 import { ControlEditor } from "./components/ControlEditor";
 import { DeckView } from "./components/DeckView";
 import { GesturesView } from "./components/GesturesView";
@@ -18,6 +26,7 @@ import { useGestures } from "./gestures/useGestures";
 import { t } from "./i18n";
 import { useConfig } from "./useConfig";
 import { useDevice } from "./useDevice";
+import { useTheme } from "./useTheme";
 
 export default function App() {
   const [initial, setInitial] = useState<AppState | null>(null);
@@ -67,7 +76,21 @@ function Main({ initial }: { initial: AppState }) {
     },
     [setGestures, showError],
   );
-  const gestures = useGestures(gestureSettings, pressed, cameraFailed);
+  const { customGestures } = config.settings;
+  const gestures = useGestures(
+    gestureSettings,
+    customGestures,
+    findProfile(config, position),
+    pressed,
+    cameraFailed,
+  );
+  useTheme(config.settings);
+  const [plugins, setPlugins] = useState<InstalledPlugins>({ plugins: [], errors: [] });
+  const loadPlugins = useCallback(
+    () => void installedPlugins().then(setPlugins, showError),
+    [showError],
+  );
+  useEffect(loadPlugins, [loadPlugins]);
 
   useEffect(() => {
     const offs = [
@@ -92,6 +115,8 @@ function Main({ initial }: { initial: AppState }) {
     profiles: config.profiles,
     profile: findProfile(config, position),
     obs: live.external.obs,
+    plugins,
+    customGestures,
   };
 
   return (
@@ -140,7 +165,13 @@ function Main({ initial }: { initial: AppState }) {
               {status.state !== "connected" && (
                 <p className="muted">{t.statusHelp[status.state]}</p>
               )}
-              <ProfileBar config={config} position={position} onUpdate={update} onMove={move} />
+              <ProfileBar
+                config={config}
+                position={position}
+                canDetectApps={initial.canDetectApps}
+                onUpdate={update}
+                onMove={move}
+              />
               <DeckView
                 buttons={controls.buttons}
                 wheels={controls.wheels}
@@ -174,6 +205,13 @@ function Main({ initial }: { initial: AppState }) {
               settings={gestureSettings}
               status={gestures.status}
               canvas={gestures.canvas}
+              record={gestures.record}
+              onCustoms={(customGestures) =>
+                update((config) => ({
+                  ...config,
+                  settings: { ...config.settings, customGestures },
+                }))
+              }
               onSettings={setGestures}
               onControl={(id, control) =>
                 update((config) => {
@@ -195,6 +233,8 @@ function Main({ initial }: { initial: AppState }) {
               profile={position.profile}
               autostart={initial.autostart}
               hasObsPassword={initial.hasObsPassword}
+              hasHomeAssistantToken={initial.hasHomeAssistantToken}
+              onReloadPlugins={loadPlugins}
               onSettings={(settings) => update((config) => ({ ...config, settings }))}
               onImport={(profile) => {
                 update((config) => ({ ...config, profiles: [...config.profiles, profile] }));
