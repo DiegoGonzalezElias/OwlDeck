@@ -235,6 +235,54 @@ nav button[aria-current="true"] {
   border-color: var(--accent);
 }
 
+.pill.camera {
+  background: #991b1b;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.preview {
+  width: 100%;
+  border-radius: 0.75rem;
+  background: #020617;
+  aspect-ratio: 4 / 3;
+  transform: scaleX(-1); /* como un espejo */
+}
+
+.armed {
+  padding: 0.4rem 0.75rem;
+  border-radius: 0.5rem;
+  background: #14532d;
+}
+
+.gestures {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.gestures button {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  text-align: left;
+}
+
+.gestures button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+.slider {
+  display: grid;
+  grid-template-columns: 1fr 1fr 3.5rem;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .key progress {
   width: 80%;
 }

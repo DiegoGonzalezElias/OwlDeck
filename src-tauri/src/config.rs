@@ -29,6 +29,45 @@ pub struct Settings {
     /// Al cerrar la ventana, seguir en la bandeja.
     pub close_to_tray: bool,
     pub obs: obs::Settings,
+    pub gestures: GestureSettings,
+}
+
+/// Los usa la interfaz, que es quien procesa la imagen (`src/gestures`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GestureSettings {
+    /// Cámara encendida.
+    pub enabled: bool,
+    /// `webcam` o `board`.
+    pub source: String,
+    /// Identificador de la webcam; vacío, la predeterminada.
+    pub webcam: String,
+    /// Confianza mínima, de 0 a 1.
+    pub min_score: f32,
+    /// Tiempo que hay que mantener un gesto.
+    pub hold_ms: u32,
+    /// Espera entre un gesto y el siguiente.
+    pub cooldown_ms: u32,
+    /// `none`, `gesture` o `button`.
+    pub activation: String,
+    pub activation_gesture: String,
+    pub activation_button: u8,
+}
+
+impl Default for GestureSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            source: "webcam".into(),
+            webcam: String::new(),
+            min_score: 0.6,
+            hold_ms: 400,
+            cooldown_ms: 1000,
+            activation: "gesture".into(),
+            activation_gesture: "Open_Palm".into(),
+            activation_button: 0,
+        }
+    }
 }
 
 impl Default for Settings {
@@ -36,6 +75,7 @@ impl Default for Settings {
         Self {
             close_to_tray: true,
             obs: obs::Settings::default(),
+            gestures: GestureSettings::default(),
         }
     }
 }
@@ -49,6 +89,9 @@ pub struct Profile {
     /// Se activa solo cuando una de estas aplicaciones está en primer plano.
     #[serde(default)]
     pub apps: Vec<String>,
+    /// Lo que hace cada gesto (`Victory`, `swipeLeft`, `pinch`…), en cualquier página.
+    #[serde(default)]
+    pub gestures: BTreeMap<String, Control>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -140,6 +183,7 @@ impl Default for Config {
                     controls,
                 }],
                 apps: vec![],
+                gestures: BTreeMap::new(),
             }],
             settings: Settings::default(),
         }

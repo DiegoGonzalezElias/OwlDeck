@@ -2,10 +2,19 @@ import { useCallback, useEffect, useState } from "react";
 import { appState, on, type AppState, type DeviceStatus, type Live } from "./api";
 import { ControlEditor } from "./components/ControlEditor";
 import { DeckView } from "./components/DeckView";
+import { GesturesView } from "./components/GesturesView";
 import { ProfileBar } from "./components/ProfileBar";
 import { SettingsView } from "./components/SettingsView";
-import { EMPTY_CONTROL, findPage, findProfile, updateControl } from "./config";
+import {
+  EMPTY_CONTROL,
+  findPage,
+  findProfile,
+  updateControl,
+  updateProfile,
+  type GestureSettings,
+} from "./config";
 import { DeckContext } from "./DeckContext";
+import { useGestures } from "./gestures/useGestures";
 import { t } from "./i18n";
 import { useConfig } from "./useConfig";
 import { useDevice } from "./useDevice";
@@ -31,7 +40,7 @@ export default function App() {
   );
 }
 
-type View = "deck" | "settings";
+type View = keyof typeof t.nav;
 
 function Main({ initial }: { initial: AppState }) {
   const [view, setView] = useState<View>("deck");
@@ -42,15 +51,33 @@ function Main({ initial }: { initial: AppState }) {
   const [live, setLive] = useState(initial.live);
   const { config, update, move } = useConfig(initial.config, showError);
   const { position } = live;
+  const gestureSettings = config.settings.gestures;
+  const setGestures = useCallback(
+    (change: Partial<GestureSettings>) =>
+      update((config) => ({
+        ...config,
+        settings: { ...config.settings, gestures: { ...config.settings.gestures, ...change } },
+      })),
+    [update],
+  );
+  const cameraFailed = useCallback(
+    (error: unknown) => {
+      setGestures({ enabled: false });
+      showError(error);
+    },
+    [setGestures, showError],
+  );
+  const gestures = useGestures(gestureSettings, pressed, cameraFailed);
 
   useEffect(() => {
     const offs = [
       on<Live>("live", setLive),
+      on("camera-off", () => setGestures({ enabled: false })),
       on<string>("action-error", setNotice),
       on<string>("device-error", setNotice),
     ];
     return () => offs.forEach((off) => off());
-  }, []);
+  }, [setGestures]);
 
   const page = findPage(config, position);
   // Sin placa se puede configurar igual, con los controles del montaje de referencia
@@ -85,6 +112,16 @@ function Main({ initial }: { initial: AppState }) {
             ))}
           </nav>
           <span className="spacer" />
+          {gestures.status.camera !== "off" && (
+            <button
+              type="button"
+              className="pill camera"
+              title={t.gestures.turnOff}
+              onClick={() => setGestures({ enabled: false })}
+            >
+              ● {t.gestures.cameraOn}
+            </button>
+          )}
           <DevicePill status={status} />
         </header>
 
@@ -119,7 +156,7 @@ function Main({ initial }: { initial: AppState }) {
               <ControlEditor
                 key={`${page.id}/${selected}`}
                 title={controlName(selected)}
-                isWheel={selected.startsWith("wheel")}
+                kind={selected.startsWith("wheel") ? "wheel" : "button"}
                 control={page.controls[selected] ?? EMPTY_CONTROL}
                 onChange={(control) =>
                   update((config) => updateControl(config, position, selected, control))
@@ -128,6 +165,26 @@ function Main({ initial }: { initial: AppState }) {
             ) : (
               <p className="muted">{t.deck.choose}</p>
             )}
+          </main>
+        )}
+
+        {view === "gestures" && (
+          <main>
+            <GesturesView
+              settings={gestureSettings}
+              status={gestures.status}
+              canvas={gestures.canvas}
+              onSettings={setGestures}
+              onControl={(id, control) =>
+                update((config) => {
+                  const profile = findProfile(config, position);
+                  return updateProfile(config, {
+                    ...profile,
+                    gestures: { ...profile.gestures, [id]: control },
+                  });
+                })
+              }
+            />
           </main>
         )}
 

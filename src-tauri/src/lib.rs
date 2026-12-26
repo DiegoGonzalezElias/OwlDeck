@@ -17,15 +17,16 @@ use std::{
     fs,
     path::PathBuf,
     sync::{
-        Mutex,
+        Arc, Mutex,
         mpsc::{Sender, channel},
     },
 };
 
 use serde::Serialize;
 use tauri::{
-    AppHandle, Emitter, Manager, State, WindowEvent,
-    menu::{MenuBuilder, MenuItemBuilder},
+    AppHandle, Emitter, Manager, State, WindowEvent, Wry,
+    ipc::{Channel, InvokeResponseBody},
+    menu::{MenuBuilder, MenuItem, MenuItemBuilder},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
@@ -39,14 +40,25 @@ use engine::Core;
 use import::Imported;
 use monitor::Monitor;
 use obs::Obs;
-use protocol::Input;
+use protocol::{CameraMode, HostMessage, Input};
 use runner::{Message, Runner, Snapshot};
 use simulator::Simulator;
 
 /// Argumento con el que arranca junto al sistema: directo a la bandeja.
 const HIDDEN: &str = "--hidden";
 
+const TRAY: &str = "owldeck";
+/// Con esta calidad, en blanco y negro llega a 10 imágenes por segundo (ver `docs/prueba-1-video.md`).
+const BOARD_CAMERA: HostMessage = HostMessage::SetCamera {
+    mode: CameraMode::Gray,
+    quality: 30,
+};
+
+/// Quién recibe las imágenes de la placa, si su cámara está encendida.
+type BoardVideo = Arc<Mutex<Option<Channel<InvokeResponseBody>>>>;
+
 struct Deck {
+    board_video: BoardVideo,
     device: Device,
     engine: Sender<Message>,
     obs: Obs,
@@ -56,8 +68,9 @@ struct Deck {
     config_path: PathBuf,
     /// Aviso de que la configuración no se pudo leer.
     warning: Option<String>,
-    /// Sin bandeja, cerrar la ventana tiene que cerrar la app.
-    has_tray: bool,
+    /// Opción de la bandeja para apagar la cámara. `None` si no hay bandeja: entonces, cerrar la
+    /// ventana tiene que cerrar la app.
+    tray_camera: Option<MenuItem<Wry>>,
 }
 
 /// Debe coincidir con `AppState` en `src/api.ts`.
@@ -122,6 +135,58 @@ fn set_obs_password(core: State<Deck>, password: String) -> Result<(), String> {
 #[tauri::command]
 fn recent_apps(core: State<Deck>) -> Vec<String> {
     core.monitor.recent_apps()
+}
+
+#[tauri::command]
+fn gesture(core: State<Deck>, id: String) {
+    let _ = core.engine.send(Message::Gesture(id));
+}
+
+#[tauri::command]
+fn pinch(core: State<Deck>, steps: i32) {
+    let _ = core.engine.send(Message::Pinch(steps));
+}
+
+#[tauri::command]
+fn gesture_armed(core: State<Deck>, armed: bool) {
+    let _ = core.engine.send(Message::Armed(armed));
+}
+
+/// Enciende la cámara de la placa y envía sus imágenes, en JPEG, por `images`.
+#[tauri::command]
+fn start_board_camera(
+    core: State<Deck>,
+    images: Channel<InvokeResponseBody>,
+) -> Result<(), String> {
+    if matches!(core.device.status(), Status::Connected { hello, .. } if !hello.camera) {
+        return Err("Esta placa no tiene cámara".into());
+    }
+    *core.board_video.lock().unwrap() = Some(images);
+    core.device.send(BOARD_CAMERA);
+    Ok(())
+}
+
+#[tauri::command]
+fn stop_board_camera(core: State<Deck>) {
+    *core.board_video.lock().unwrap() = None;
+    core.device.send(HostMessage::SetCamera {
+        mode: CameraMode::Off,
+        quality: 30,
+    });
+}
+
+/// Avisa en la bandeja de que hay una cámara encendida, aunque la ventana esté cerrada.
+#[tauri::command]
+fn camera_active(app: AppHandle, core: State<Deck>, active: bool) {
+    if let (Some(tray), Some(item)) = (app.tray_by_id(TRAY), &core.tray_camera) {
+        let text = if active {
+            "OwlDeck · cámara encendida"
+        } else {
+            "OwlDeck"
+        };
+        let _ = tray.set_tooltip(Some(text));
+        let _ = item.set_enabled(active);
+    }
 }
 
 /// Botón «Probar» del editor.
@@ -218,18 +283,25 @@ fn show_window(app: &AppHandle) {
     }
 }
 
-fn create_tray(app: &AppHandle) -> tauri::Result<()> {
+fn create_tray(app: &AppHandle) -> tauri::Result<MenuItem<Wry>> {
+    let camera = MenuItemBuilder::with_id("camera", "Apagar la cámara")
+        .enabled(false)
+        .build(app)?;
     let menu = MenuBuilder::new(app)
         .item(&MenuItemBuilder::with_id("open", "Abrir OwlDeck").build(app)?)
+        .item(&camera)
         .separator()
         .item(&MenuItemBuilder::with_id("quit", "Salir").build(app)?)
         .build()?;
-    let mut tray = TrayIconBuilder::new()
+    let mut tray = TrayIconBuilder::with_id(TRAY)
         .tooltip("OwlDeck")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show_window(app),
+            "camera" => {
+                let _ = app.emit("camera-off", ());
+            }
             "quit" => app.exit(0),
             _ => {}
         })
@@ -246,7 +318,8 @@ fn create_tray(app: &AppHandle) -> tauri::Result<()> {
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
-    tray.build(app).map(drop)
+    tray.build(app)?;
+    Ok(camera)
 }
 
 fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
@@ -261,13 +334,22 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
 
     let (engine, messages) = channel();
     let simulator = std::env::var_os("OWLDECK_SIMULATOR").map(|_| Simulator::default());
+    let board_video = BoardVideo::default();
     let device = Device::start(simulator, {
         let app = app.clone();
+        let board_video = board_video.clone();
         let engine = engine.clone();
         move |event| {
             let _ = match event {
                 Event::Status(status) => {
                     let _ = engine.send(Message::Status(status.clone()));
+                    // Al reconectar, la placa empieza con la cámara apagada
+                    if matches!(status, Status::Connected { .. })
+                        && board_video.lock().unwrap().is_some()
+                        && let Some(deck) = app.try_state::<Deck>()
+                    {
+                        deck.device.send(BOARD_CAMERA);
+                    }
                     app.emit("device-status", status)
                 }
                 Event::Input(input) => {
@@ -275,7 +357,10 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
                     app.emit("device-input", input)
                 }
                 Event::Error(text) => app.emit("device-error", text),
-                Event::Image(_) => Ok(()),
+                Event::Image(jpeg) => match &*board_video.lock().unwrap() {
+                    Some(images) => images.send(InvokeResponseBody::Raw(jpeg)),
+                    None => Ok(()),
+                },
             };
         }
     });
@@ -308,9 +393,10 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
 
     let monitor = Monitor::start(engine.clone());
 
-    let has_tray = create_tray(app)
+    let tray_camera = create_tray(app)
         .inspect_err(|error| eprintln!("Sin icono en la bandeja: {error}"))
-        .is_ok();
+        .ok();
+    let has_tray = tray_camera.is_some();
     app.manage(Deck {
         device,
         engine,
@@ -320,7 +406,8 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         config: Mutex::new(config),
         config_path,
         warning,
-        has_tray,
+        tray_camera,
+        board_video,
     });
     if !has_tray || !std::env::args().any(|argument| argument == HIDDEN) {
         show_window(app);
@@ -346,7 +433,8 @@ pub fn run() {
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let core = window.state::<Deck>();
-                if core.has_tray && core.config.lock().unwrap().settings.close_to_tray {
+                if core.tray_camera.is_some() && core.config.lock().unwrap().settings.close_to_tray
+                {
                     api.prevent_close();
                     let _ = window.hide();
                 }
@@ -357,6 +445,12 @@ pub fn run() {
             save_config,
             go_to,
             run_actions,
+            gesture,
+            pinch,
+            gesture_armed,
+            start_board_camera,
+            stop_board_camera,
+            camera_active,
             set_obs_password,
             recent_apps,
             set_autostart,

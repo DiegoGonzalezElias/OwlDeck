@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, type Channel } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Action, Config, Position, Profile } from "./config";
 
@@ -62,6 +62,14 @@ export const saveConfig = (config: Config) => invoke<void>("save_config", { conf
 export const goTo = (position: Position) => invoke<void>("go_to", { ...position });
 export const runActions = (actions: Action[]) => invoke<void>("run_actions", { actions });
 export const setObsPassword = (password: string) => invoke<void>("set_obs_password", { password });
+export const sendGesture = (id: string) => invoke<void>("gesture", { id });
+export const pinch = (steps: number) => invoke<void>("pinch", { steps });
+/** Avisa con los LEDs de que se espera un gesto. */
+export const gestureArmed = (armed: boolean) => invoke<void>("gesture_armed", { armed });
+export const cameraActive = (active: boolean) => invoke<void>("camera_active", { active });
+export const startBoardCamera = (images: Channel<ArrayBuffer>) =>
+  invoke<void>("start_board_camera", { images });
+export const stopBoardCamera = () => invoke<void>("stop_board_camera");
 export const recentApps = () => invoke<string[]>("recent_apps");
 export const setAutostart = (enabled: boolean) => invoke<void>("set_autostart", { enabled });
 export const exportProfile = (id: string) => invoke<boolean>("export_profile", { id });

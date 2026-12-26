@@ -57,6 +57,22 @@ export interface Profile {
   pages: Page[];
   /** Aplicaciones que activan este perfil. */
   apps: string[];
+  /** Lo que hace cada gesto, en cualquier página. */
+  gestures: Record<string, Control>;
+}
+
+export interface GestureSettings {
+  /** Cámara encendida. */
+  enabled: boolean;
+  source: "webcam" | "board";
+  /** Vacío, la predeterminada. */
+  webcam: string;
+  minScore: number;
+  holdMs: number;
+  cooldownMs: number;
+  activation: "none" | "gesture" | "button";
+  activationGesture: string;
+  activationButton: number;
 }
 
 export interface ObsSettings {
@@ -68,6 +84,7 @@ export interface ObsSettings {
 export interface Settings {
   closeToTray: boolean;
   obs: ObsSettings;
+  gestures: GestureSettings;
 }
 
 export interface Config {
@@ -170,14 +187,14 @@ export function updateControl(
 
 /** Todas las acciones de un perfil, para revisarlo antes de importarlo. */
 export function allActions(profile: Profile): Action[] {
-  return profile.pages.flatMap((page) =>
-    Object.values(page.controls).flatMap((control) => [
+  return [...profile.pages.map((page) => page.controls), profile.gestures]
+    .flatMap((controls) => Object.values(controls))
+    .flatMap((control) => [
       ...control.press,
       ...control.double,
       ...control.long,
       ...(control.wheel.type === "steps" ? [...control.wheel.up, ...control.wheel.down] : []),
-    ]),
-  );
+    ]);
 }
 
 /** Copia con identificadores nuevos, para que no choque con los perfiles que ya hay. */
@@ -187,31 +204,34 @@ export function withNewIds(profile: Profile): Profile {
     actions.map((action) =>
       action.type === "page" ? { ...action, id: ids.get(action.id) ?? "" } : action,
     );
+  const remapAll = (controls: Record<string, Control>) =>
+    Object.fromEntries(
+      Object.entries(controls).map(([key, control]) => [
+        key,
+        {
+          ...control,
+          press: remap(control.press),
+          double: remap(control.double),
+          long: remap(control.long),
+          wheel:
+            control.wheel.type === "steps"
+              ? {
+                  ...control.wheel,
+                  up: remap(control.wheel.up),
+                  down: remap(control.wheel.down),
+                }
+              : control.wheel,
+        },
+      ]),
+    );
   return {
     ...profile,
     id: crypto.randomUUID(),
     pages: profile.pages.map((page) => ({
       ...page,
       id: ids.get(page.id)!,
-      controls: Object.fromEntries(
-        Object.entries(page.controls).map(([key, control]) => [
-          key,
-          {
-            ...control,
-            press: remap(control.press),
-            double: remap(control.double),
-            long: remap(control.long),
-            wheel:
-              control.wheel.type === "steps"
-                ? {
-                    ...control.wheel,
-                    up: remap(control.wheel.up),
-                    down: remap(control.wheel.down),
-                  }
-                : control.wheel,
-          },
-        ]),
-      ),
+      controls: remapAll(page.controls),
     })),
+    gestures: remapAll(profile.gestures),
   };
 }

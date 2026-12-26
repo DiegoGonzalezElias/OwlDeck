@@ -20,6 +20,9 @@ pub const LONG_PRESS: Duration = Duration::from_millis(500);
 pub const DOUBLE_PRESS: Duration = Duration::from_millis(300);
 /// Recorrido de la rueda que cuenta como un paso.
 const WHEEL_STEP: i32 = 50;
+/// Lo que cambia el volumen con cada paso del pellizco.
+const PINCH_VOLUME: i32 = 4;
+const MAX_REPEAT: usize = 20;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
@@ -80,6 +83,8 @@ pub struct Core {
     /// Perfil elegido a mano, al que se vuelve al salir de una aplicación con perfil propio.
     manual_profile: String,
     external: External,
+    /// Esperando un gesto: se avisa con todos los LEDs.
+    armed: bool,
     pressing: HashMap<String, Pressing>,
     buttons: Vec<bool>,
     /// Lo último enviado a la placa; `None` si no se sabe.
@@ -98,6 +103,7 @@ impl Core {
             history: vec![],
             manual_profile: String::new(),
             external: External::default(),
+            armed: false,
             pressing: HashMap::new(),
             buttons: vec![],
             leds: vec![],
@@ -240,6 +246,36 @@ impl Core {
         }
     }
 
+    pub fn gesture(&mut self, id: &str) -> Vec<Effect> {
+        match self.profile().gestures.get(id) {
+            Some(control) if !control.press.is_empty() => {
+                vec![Effect::Run(control.press.clone())]
+            }
+            _ => vec![],
+        }
+    }
+
+    /// Mano que sube (positivo) o baja mientras pellizca.
+    pub fn pinch(&mut self, steps: i32) -> Vec<Effect> {
+        let wheel = self
+            .profile()
+            .gestures
+            .get("pinch")
+            .map(|c| c.wheel.clone());
+        match wheel.unwrap_or_default() {
+            Wheel::None => vec![],
+            Wheel::Volume => vec![Effect::Run(vec![Action::Volume {
+                change: steps.saturating_mul(PINCH_VOLUME),
+            }])],
+            Wheel::Steps { up, down } => repeat(steps, up, down),
+        }
+    }
+
+    pub fn set_armed(&mut self, armed: bool) -> Vec<Effect> {
+        self.armed = armed;
+        self.refresh_leds()
+    }
+
     /// Cuándo hay que llamar a `tick`, si hay algo pendiente.
     pub fn next_deadline(&self) -> Option<Instant> {
         self.pressing
@@ -343,18 +379,7 @@ impl Core {
         };
         let steps = (position - last) / WHEEL_STEP;
         self.wheels.insert(index, last + steps * WHEEL_STEP);
-        let actions = if steps > 0 { up } else { down };
-        if actions.is_empty() {
-            return vec![];
-        }
-        // En un solo efecto, para que los pasos se ejecuten en orden
-        let count = steps.unsigned_abs() as usize;
-        let repeated: Vec<_> = std::iter::repeat_n(actions, count).flatten().collect();
-        if repeated.is_empty() {
-            vec![]
-        } else {
-            vec![Effect::Run(repeated)]
-        }
+        repeat(steps, up, down)
     }
 
     fn refresh_leds(&mut self) -> Vec<Effect> {
@@ -377,6 +402,7 @@ impl Core {
                 Led::ObsStreaming => self.external.obs.streaming,
                 Led::ObsMuted { input } => self.external.obs.muted.contains(&input),
             };
+            let on = on || self.armed;
             if self.leds[index].replace(on) != Some(on) {
                 effects.push(Effect::SetLed {
                     index: index as u8,
@@ -410,6 +436,19 @@ impl Core {
             profile: self.profile().id.clone(),
             page: self.page().id.clone(),
         };
+    }
+}
+
+/// En un solo efecto, para que los pasos se ejecuten en orden.
+fn repeat(steps: i32, up: Vec<Action>, down: Vec<Action>) -> Vec<Effect> {
+    let actions = if steps > 0 { up } else { down };
+    // Un giro brusco no debe lanzar cientos de acciones
+    let count = (steps.unsigned_abs() as usize).min(MAX_REPEAT);
+    let repeated: Vec<_> = std::iter::repeat_n(actions, count).flatten().collect();
+    if repeated.is_empty() {
+        vec![]
+    } else {
+        vec![Effect::Run(repeated)]
     }
 }
 
@@ -648,6 +687,31 @@ mod tests {
                 on: false
             }]
         );
+    }
+
+    #[test]
+    fn gestos_y_pellizco() {
+        let mut config = Config::default();
+        let control = |press, wheel| Control {
+            press,
+            wheel,
+            ..Default::default()
+        };
+        config.profiles[0].gestures = [
+            ("Victory".to_string(), control(action("v"), Wheel::None)),
+            ("pinch".to_string(), control(vec![], Wheel::Volume)),
+        ]
+        .into();
+        let mut core = Core::new(config, None);
+        assert_eq!(core.gesture("Victory"), run("v"));
+        assert_eq!(core.gesture("Thumb_Up"), []);
+        let change = Effect::Run(vec![Action::Volume { change: -8 }]);
+        assert_eq!(core.pinch(-2), [change]);
+        core.connected(2, 2);
+        core.set_armed(true);
+        assert_eq!(core.leds(), [true, true]);
+        core.set_armed(false);
+        assert_eq!(core.leds(), [false, false]);
     }
 
     #[test]

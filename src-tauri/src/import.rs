@@ -142,6 +142,7 @@ fn from_lab(keys: Vec<LabKey>) -> Imported {
                 controls,
             }],
             apps: vec![],
+            gestures: BTreeMap::new(),
         },
         skipped,
     }

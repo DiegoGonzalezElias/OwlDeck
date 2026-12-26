@@ -30,6 +30,9 @@ pub enum Message {
     ActiveApp(String),
     Microphone(Option<bool>),
     Obs(obs::State),
+    Gesture(String),
+    Pinch(i32),
+    Armed(bool),
     Snapshot(Sender<Snapshot>),
 }
 
@@ -131,6 +134,9 @@ impl Runner {
                 .core
                 .set_external(|external| external.microphone_muted = muted),
             Message::Obs(state) => self.core.set_external(|external| external.obs = state),
+            Message::Gesture(id) => self.core.gesture(&id),
+            Message::Pinch(steps) => self.core.pinch(steps),
+            Message::Armed(armed) => self.core.set_armed(armed),
             Message::Snapshot(_) => vec![],
         }
     }

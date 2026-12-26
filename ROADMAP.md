@@ -150,13 +150,18 @@ probado solo en Windows.
 
 ### Fase 4 · Gestos con la mano, v0.3 (L)
 
-- [ ] Fuente de imagen intercambiable: **cámara del ESP32** o **webcam del PC**.
-- [ ] Captura de cámara en el firmware, con las imágenes divididas en fragmentos pequeños para no retrasar los botones.
-- [ ] Gestos incluidos en MediaPipe: palma abierta, puño, pulgar arriba, pulgar abajo, victoria, índice arriba y "te quiero".
-- [ ] Gestos de movimiento propios, a partir de los puntos de la mano: deslizar a los lados y pellizcar para controlar un valor.
-- [ ] Contra falsos positivos: confianza mínima, tiempo de permanencia, espera entre gestos y **gesto o botón de activación**.
-- [ ] Vista previa con los puntos de la mano y ajuste de sensibilidad.
-- [ ] Privacidad: todo se procesa en local, no se guardan imágenes, hay indicador de cámara activa y un botón para apagarla.
+- [x] Fuente de imagen intercambiable: **cámara del ESP32** o **webcam del PC**.
+- [x] Captura de cámara en el firmware, con las imágenes divididas en fragmentos pequeños para no retrasar los botones.
+- [x] Gestos incluidos en MediaPipe: palma abierta, puño, pulgar arriba, pulgar abajo, victoria, índice arriba y "te quiero".
+- [x] Gestos de movimiento propios, a partir de los puntos de la mano: deslizar a los lados y pellizcar para controlar un valor.
+- [x] Contra falsos positivos: confianza mínima, tiempo de permanencia, espera entre gestos y **gesto o botón de activación**.
+- [x] Vista previa con los puntos de la mano y ajuste de sensibilidad.
+- [x] Privacidad: todo se procesa en local, no se guardan imágenes, hay indicador de cámara activa y un botón para apagarla.
+
+Probado con una webcam simulada y con la cámara de la placa (10 fps). Deslizar y pellizcar solo están probados
+con movimientos simulados.
+
+- [ ] Prueba de uso real de 30 minutos, para medir los disparos accidentales.
 
 **Hecho cuando:** en 30 minutos de trabajo normal hay como máximo un disparo accidental, y al menos 9 de cada 10 gestos intencionados funcionan.
 

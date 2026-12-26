@@ -7,6 +7,12 @@ import App from "./App";
 import { EMPTY_CONTROL, type Config } from "./config";
 import { t } from "./i18n";
 
+// MediaPipe necesita un navegador de verdad
+vi.mock("./gestures/recognizer", () => ({
+  createRecognizer: async () => ({ recognize: () => null, close: () => {} }),
+  drawPreview: () => {},
+}));
+
 const CONNECTED: DeviceStatus = {
   state: "connected",
   port: "COM3",
@@ -15,12 +21,27 @@ const CONNECTED: DeviceStatus = {
 
 const CONFIG: Config = {
   version: 1,
-  settings: { closeToTray: true, obs: { enabled: false, host: "localhost", port: 4455 } },
+  settings: {
+    closeToTray: true,
+    obs: { enabled: false, host: "localhost", port: 4455 },
+    gestures: {
+      enabled: false,
+      source: "webcam",
+      webcam: "",
+      minScore: 0.6,
+      holdMs: 400,
+      cooldownMs: 1000,
+      activation: "gesture",
+      activationGesture: "Open_Palm",
+      activationButton: 0,
+    },
+  },
   profiles: [
     {
       id: "general",
       name: "General",
       apps: [],
+      gestures: {},
       pages: [
         {
           id: "principal",
@@ -172,6 +193,31 @@ test("el LED de la pantalla sigue al de la placa", async () => {
   const key = await screen.findByRole("button", { name: /Play/ });
   await act(() => emit("live", { ...LIVE, leds: [true, false, false, false] }));
   expect(key.querySelector(".led.on")).toBeTruthy();
+});
+
+test("asigna una acción a un gesto en el perfil", async () => {
+  const { saved } = mockCore();
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: t.nav.gestures }));
+  fireEvent.click(screen.getByRole("button", { name: /Victoria/ }));
+  fireEvent.change(screen.getByLabelText(`${t.editor.onGesture}: ${t.actions.add}`), {
+    target: { value: "media" },
+  });
+  await waitFor(() =>
+    expect(saved()?.profiles[0].gestures.Victory.press).toEqual([
+      { type: "media", key: "playPause" },
+    ]),
+  );
+});
+
+test("si la cámara falla, se apaga y se explica", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  mockCore(); // jsdom no tiene cámara
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: t.nav.gestures }));
+  fireEvent.click(screen.getByRole("button", { name: t.gestures.turnOn }));
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(screen.getByRole("button", { name: t.gestures.turnOn })).toBeTruthy();
 });
 
 test("muestra los errores de las acciones", async () => {

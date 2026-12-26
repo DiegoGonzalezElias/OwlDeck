@@ -83,6 +83,7 @@ export function ProfileBar({
               name: t.profiles.newName,
               pages: [newPage(`${t.profiles.page} 1`)],
               apps: [],
+              gestures: {},
             })
           }
         >
