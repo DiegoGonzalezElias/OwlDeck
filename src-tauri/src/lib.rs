@@ -1,4 +1,5 @@
 mod keyboard;
+mod video;
 
 use std::{thread, time::Duration};
 
@@ -101,7 +102,9 @@ pub fn run() {
             app_info,
             spike_hide_window,
             spike_keys,
-            spike_text
+            spike_text,
+            video::spike_video,
+            video::spike_video_stop
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar OwlDeck");

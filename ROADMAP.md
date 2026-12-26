@@ -102,7 +102,7 @@ OwlDeck/
 - [ ] Preparar una máquina virtual con Ubuntu LTS: la CI compila, pero no prueba teclado, bandeja ni puerto serie.
 - [x] Elegir licencia: GPL-3.0-or-later.
 - [x] **Prueba 0, montaje:** comprobar los pines nuevos en la protoboard: arranque, flasheo, lectura de los 4 botones y cámara funcionando a la vez. [Resultados](docs/prueba-0-montaje.md).
-- [ ] **Prueba 1, vídeo:** enviar JPEG QVGA por serie y medir fps y pérdidas.
+- [x] **Prueba 1, vídeo:** enviar JPEG QVGA por serie y medir fps y pérdidas. En Windows, 10 fps sin pérdidas y gestos reconocidos: [resultados](docs/prueba-1-video.md).
 - [ ] **Prueba 2, gestos:** ejecutar MediaPipe en WebView2 y WebKitGTK, también con la ventana oculta en la bandeja. En curso: [resultados](docs/prueba-2-gestos.md).
 - [ ] **Prueba 3, teclado:** simular F13-F24, multimedia y texto con `ñ` y tildes en Windows y en Ubuntu LTS con GNOME sobre Wayland. En curso: [resultados](docs/prueba-3-teclado.md).
 
@@ -181,8 +181,8 @@ Conexión inalámbrica (WiFi o BLE), pantalla OLED/TFT, encoder rotatorio, vario
 | La webcam falla dentro de WebKitGTK (Linux) | Alto | Capturar desde Rust y pasar los fotogramas a la interfaz, como con la cámara del ESP32 |
 | MediaPipe va lento o se pausa con la ventana oculta | Alto | Prueba 2; alternativa: inferencia en Rust con ONNX Runtime |
 | Simular teclas en Wayland es inestable | Alto | Capa intercambiable: `enigo` en Windows y `uinput` como candidato en Ubuntu, con su regla udev |
-| La cámara GC0308 no comprime en JPEG | Medio | Por software da 6-7 fps a 320x240. Probar grises, menos resolución o más compresión; alternativa: webcam del PC |
-| El puerto serie limita el vídeo | Medio | A 921 600 baudios caben unos 92 KB/s: con JPEG de 8 KB, 11 fps como máximo teórico. Si no basta, WiFi |
+| La cámara GC0308 no comprime en JPEG | Medio | En blanco y negro llega a unos 10 fps a 320x240. Alternativa: webcam del PC |
+| El puerto serie limita el vídeo | Medio | El CH340 pierde bytes por encima de 500 000 baudios (50 KB/s). Basta con imágenes de menos de 5 KB. Si no, WiFi |
 | Linux no da acceso al puerto | Medio | Regla udev o grupo `dialout`, y detectar conflictos con `brltty` |
 | Un perfil importado ejecuta comandos peligrosos | Medio | Mostrar sus acciones y pedir confirmación antes de activarlo |
 | Contraseñas (OBS, etc.) en el JSON | Medio | Guardarlas en el almacén de credenciales del sistema |

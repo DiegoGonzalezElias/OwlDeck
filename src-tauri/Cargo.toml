@@ -15,8 +15,11 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+crc32fast = "1"
 enigo = "0.6.1"
 serde = { version = "1", features = ["derive"] }
+# Sin libudev: en Linux se listan los puertos desde /sys
+serialport = { version = "4", default-features = false }
 
 [dev-dependencies]
 serde_json = "1"

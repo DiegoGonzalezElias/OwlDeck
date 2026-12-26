@@ -1,19 +1,28 @@
-// Prueba 2 del roadmap. Pantalla temporal: se borra al cerrar la Fase 0.
+// Pruebas 1 y 2 del roadmap. Pantalla temporal: se borra al cerrar la Fase 0.
 import { DrawingUtils, GestureRecognizer } from "@mediapipe/tasks-vision";
 import wasmLoaderPath from "@mediapipe/tasks-vision/vision_wasm_internal.js?url";
 import wasmBinaryPath from "@mediapipe/tasks-vision/vision_wasm_internal.wasm?url";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import modelAssetPath from "../assets/models/gesture_recognizer.task?url";
+import { startBoardVideo, type VideoStats } from "./boardVideo";
 import { Meter, type Summary } from "./meter";
 
 type Delegate = "GPU" | "CPU";
+type Source = "webcam" | "board-gray" | "board-color";
 type Mode = "visible" | "minimize" | "hide";
 
 interface Result extends Summary {
+  source: Source;
   delegate: Delegate;
   mode: Mode;
 }
+
+const SOURCES: Record<Source, string> = {
+  webcam: "Webcam",
+  "board-gray": "ESP32, blanco y negro",
+  "board-color": "ESP32, color",
+};
 
 const MODES: Record<Mode, string> = {
   visible: "Visible",
@@ -34,47 +43,25 @@ const GESTURES: Record<string, string> = {
 
 const SECONDS = 10;
 
-/** Abre la cámara y procesa cada fotograma nuevo. Devuelve cómo pararlo. */
-async function startRecognition(
-  video: HTMLVideoElement,
-  canvas: HTMLCanvasElement,
-  delegate: Delegate,
-  onFrame: (begin: number, end: number, gesture: string) => void,
-  onError: (error: unknown) => void,
-) {
+/** Abre la webcam y avisa de cada fotograma nuevo. Devuelve cómo pararla. */
+async function startWebcam(video: HTMLVideoElement, onFrame: () => void) {
   const stream = await navigator.mediaDevices.getUserMedia({
     video: { width: 640, height: 480 },
   });
-  const stopStream = () => {
+  const ticker = new Worker(new URL("./ticker.worker.ts", import.meta.url), { type: "module" });
+  const stop = () => {
+    ticker.terminate();
     stream.getTracks().forEach((track) => track.stop());
     video.srcObject = null;
   };
 
-  let recognizer: GestureRecognizer;
   try {
     video.srcObject = stream;
     await video.play();
-    recognizer = await GestureRecognizer.createFromOptions(
-      { wasmLoaderPath, wasmBinaryPath },
-      { baseOptions: { modelAssetPath, delegate }, runningMode: "VIDEO", numHands: 1 },
-    );
   } catch (error) {
-    stopStream();
+    stop();
     throw error;
   }
-
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
-  const context = canvas.getContext("2d")!;
-  const drawing = new DrawingUtils(context);
-  const ticker = new Worker(new URL("./ticker.worker.ts", import.meta.url), { type: "module" });
-
-  const stop = () => {
-    ticker.terminate();
-    drawing.close();
-    recognizer.close();
-    stopStream();
-  };
 
   let lastFrame = -1;
   ticker.onmessage = () => {
@@ -82,15 +69,65 @@ async function startRecognition(
     const frame = video.getVideoPlaybackQuality().totalVideoFrames;
     if (frame === lastFrame) return;
     lastFrame = frame;
+    onFrame();
+  };
+  return stop;
+}
+
+/** Reconoce el gesto en cada fotograma de la cámara elegida. Devuelve cómo pararlo. */
+async function startRecognition(
+  source: Source,
+  video: HTMLVideoElement,
+  canvas: HTMLCanvasElement,
+  delegate: Delegate,
+  onFrame: (begin: number, end: number, gesture: string) => void,
+  onStats: (stats: VideoStats) => void,
+  onError: (error: unknown) => void,
+) {
+  const recognizer = await GestureRecognizer.createFromOptions(
+    { wasmLoaderPath, wasmBinaryPath },
+    { baseOptions: { modelAssetPath, delegate }, runningMode: "VIDEO", numHands: 1 },
+  );
+  const context = canvas.getContext("2d")!;
+  const drawing = new DrawingUtils(context);
+  let stopSource = () => {};
+  let stopped = false;
+
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    stopSource();
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    drawing.close();
+    recognizer.close();
+  };
+  const fail = (error: unknown) => {
+    stop();
+    onError(error);
+  };
+
+  const process = (image: HTMLVideoElement | ImageBitmap) => {
     try {
       const begin = performance.now();
-      const result = recognizer.recognizeForVideo(video, begin);
+      const result = recognizer.recognizeForVideo(image, begin);
       const end = performance.now();
 
-      context.clearRect(0, 0, canvas.width, canvas.height);
+      const isVideo = image instanceof HTMLVideoElement;
+      const width = isVideo ? image.videoWidth : image.width;
+      const height = isVideo ? image.videoHeight : image.height;
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
+      context.clearRect(0, 0, width, height);
+      if (!isVideo) context.drawImage(image, 0, 0); // el vídeo de la webcam ya se ve debajo
+      const scale = width / 640;
       for (const hand of result.landmarks) {
-        drawing.drawConnectors(hand, GestureRecognizer.HAND_CONNECTIONS, { color: "#38bdf8" });
-        drawing.drawLandmarks(hand, { color: "#f8fafc", radius: 3 });
+        drawing.drawConnectors(hand, GestureRecognizer.HAND_CONNECTIONS, {
+          color: "#38bdf8",
+          lineWidth: 4 * scale,
+        });
+        drawing.drawLandmarks(hand, { color: "#f8fafc", radius: 3 * scale, lineWidth: 4 * scale });
       }
       const best = result.gestures[0]?.[0];
       onFrame(
@@ -101,11 +138,19 @@ async function startRecognition(
           : "No veo ninguna mano",
       );
     } catch (error) {
-      stop();
-      onError(error);
+      fail(error);
     }
   };
 
+  try {
+    stopSource =
+      source === "webcam"
+        ? await startWebcam(video, () => process(video))
+        : startBoardVideo(source === "board-gray", process, onStats, fail);
+  } catch (error) {
+    stop();
+    throw error;
+  }
   return stop;
 }
 
@@ -117,6 +162,8 @@ export default function GestureSpike({ onBack }: { onBack: () => void }) {
   const live = useRef<Meter | null>(null);
   const test = useRef<Meter | null>(null);
 
+  const [source, setSource] = useState<Source>("webcam");
+  const [stats, setStats] = useState<VideoStats | null>(null);
   const [delegate, setDelegate] = useState<Delegate>("CPU");
   const [state, setState] = useState<"stopped" | "starting" | "running" | "testing">("stopped");
   const [error, setError] = useState("");
@@ -153,9 +200,11 @@ export default function GestureSpike({ onBack }: { onBack: () => void }) {
 
   const start = async () => {
     setError("");
+    setStats(null);
     setState("starting");
     try {
       const stopRecognition = await startRecognition(
+        source,
         video.current!,
         canvas.current!,
         delegate,
@@ -164,6 +213,7 @@ export default function GestureSpike({ onBack }: { onBack: () => void }) {
           test.current?.add(begin, end);
           setGesture(name);
         },
+        setStats,
         fail,
       );
       if (!mounted.current) return stopRecognition();
@@ -191,7 +241,7 @@ export default function GestureSpike({ onBack }: { onBack: () => void }) {
         else await invoke("spike_hide_window", { minimize: mode === "minimize", seconds: SECONDS });
         const summary = test.current.summary(performance.now());
         if (!stop.current) return; // se detuvo a mitad: la medición no vale
-        setResults((previous) => [...previous, { ...summary, delegate, mode }]);
+        setResults((previous) => [...previous, { ...summary, source, delegate, mode }]);
       }
       setState("running");
     } catch (cause) {
@@ -224,6 +274,20 @@ export default function GestureSpike({ onBack }: { onBack: () => void }) {
 
       <div className="spike-controls">
         <label>
+          Cámara{" "}
+          <select
+            value={source}
+            disabled={state !== "stopped"}
+            onChange={(event) => setSource(event.target.value as Source)}
+          >
+            {Object.entries(SOURCES).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
           Procesar con{" "}
           <select
             value={delegate}
@@ -252,10 +316,18 @@ export default function GestureSpike({ onBack }: { onBack: () => void }) {
         Al medir, la ventana se minimiza y después desaparece, {SECONDS} s cada vez. Vuelve sola.
       </p>
 
+      {stats && (
+        <p className="muted">
+          Imágenes de la placa: {stats.received} recibidas, {stats.damaged} dañadas, {stats.lost}{" "}
+          perdidas.
+        </p>
+      )}
+
       {results.length > 0 && (
         <table>
           <thead>
             <tr>
+              <th>Cámara</th>
               <th>Ventana</th>
               <th>Proceso</th>
               <th>fps</th>
@@ -266,6 +338,7 @@ export default function GestureSpike({ onBack }: { onBack: () => void }) {
           <tbody>
             {results.map((result, index) => (
               <tr key={index}>
+                <td>{SOURCES[result.source]}</td>
                 <td>{MODES[result.mode]}</td>
                 <td>{result.delegate}</td>
                 <td>{result.fps.toFixed(1)}</td>
