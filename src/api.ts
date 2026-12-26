@@ -24,6 +24,8 @@ export interface Live {
   position: Position;
   /** Vacío sin placa. */
   leds: boolean[];
+  /** Botones de la página en su segundo estado. */
+  alternated: string[];
   external: { microphoneMuted: boolean | null; obs: ObsState };
 }
 
@@ -110,6 +112,8 @@ export const recentApps = () => invoke<string[]>("recent_apps");
 export const setAutostart = (enabled: boolean) => invoke<void>("set_autostart", { enabled });
 export const exportProfile = (id: string) => invoke<boolean>("export_profile", { id });
 export const readProfile = () => invoke<ImportedProfile | null>("read_profile");
+export const logError = (text: string) => invoke<void>("log_error", { text });
+export const exportLog = () => invoke<boolean>("export_log");
 export const chooseFile = () => invoke<string | null>("choose_file");
 export const simulateInput = (input: DeviceInput) => invoke<void>("simulate_input", { input });
 

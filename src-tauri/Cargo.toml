@@ -37,6 +37,7 @@ tauri-plugin-single-instance = "2"
 ureq = "3"
 url = "2"
 espflash = { version = "4", default-features = false, features = ["serialport"] }
+time = { version = "0.3", features = ["formatting", "local-offset"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61", features = [

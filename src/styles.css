@@ -698,6 +698,34 @@ footer.narrow {
   color: var(--muted);
 }
 
+.key.dragged {
+  opacity: 0.4;
+}
+
+.key.drop {
+  border-style: dashed;
+  border-color: var(--accent-text);
+}
+
+/* Cuál de los dos estados está activo */
+.states {
+  position: absolute;
+  bottom: 0.55rem;
+  display: flex;
+  gap: 0.3rem;
+}
+
+.states i {
+  width: 0.9rem;
+  height: 0.2rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--muted) 40%, transparent);
+}
+
+.states .on {
+  background: var(--accent-text);
+}
+
 .key-label {
   max-width: 100%;
   display: -webkit-box;

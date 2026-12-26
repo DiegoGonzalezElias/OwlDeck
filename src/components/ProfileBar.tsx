@@ -1,5 +1,5 @@
 import { Copy, Pencil, Plus, X } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { recentApps } from "../api";
 import {
   findPage,
@@ -39,7 +39,8 @@ export function ProfileBar({
   onMove,
   editing,
   onEdit,
-}: Props & { editing: boolean; onEdit: () => void }) {
+  children,
+}: Props & { editing: boolean; onEdit: () => void; children: ReactNode }) {
   const profile = findProfile(config, position);
   const page = findPage(config, position);
 
@@ -87,6 +88,8 @@ export function ProfileBar({
         >
           <Plus size={16} /> {t.profiles.add}
         </button>
+        <span className="spacer" />
+        {children}
       </div>
 
       <div className="tabs">

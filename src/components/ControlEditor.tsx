@@ -1,11 +1,12 @@
-import { FlaskConical } from "lucide-react";
+import { ClipboardPaste, Copy, FlaskConical } from "lucide-react";
 import { useState } from "react";
 import { runActions } from "../api";
-import { EMPTY_CONTROL, newLed, type Control, type Led, type Wheel } from "../config";
+import { EMPTY_CONTROL, newLed, type Action, type Control, type Led, type Wheel } from "../config";
 import { useDeck } from "../DeckContext";
 import { t } from "../i18n";
 import { ActionList } from "./ActionList";
 import { ConfirmButton } from "./ConfirmButton";
+import { IconButton } from "./IconButton";
 import { IconPicker } from "./IconPicker";
 import { Segmented } from "./Segmented";
 import { SuggestInput } from "./SuggestInput";
@@ -19,11 +20,16 @@ export function ControlEditor({
   kind,
   control,
   onChange,
+  onCopy,
+  onPaste,
 }: {
   title: string;
   kind: "button" | "wheel" | "gesture" | "pinch";
   control: Control;
   onChange: (control: Control) => void;
+  onCopy?: () => void;
+  /** Si hay algo copiado que sirva aquí. */
+  onPaste?: () => void;
 }) {
   const { wheel, led } = control;
   const { obs } = useDeck();
@@ -31,7 +37,29 @@ export function ControlEditor({
   const [testing, setTesting] = useState(false);
   const isWheel = kind === "wheel" || kind === "pinch";
   const isGesture = kind === "gesture" || kind === "pinch";
-  const actions = control[trigger];
+  const { alternate } = control;
+  const [editSecond, setEditSecond] = useState(false);
+  const second = editSecond ? alternate : null;
+  const actions = second ? second.press : control[trigger];
+  const setActions = (actions: Action[]) =>
+    onChange(
+      second
+        ? { ...control, alternate: { ...second, press: actions } }
+        : { ...control, [trigger]: actions },
+    );
+  /** Nombre o icono, del estado que se esté editando. */
+  const setLook = (look: { label?: string; icon?: string }) =>
+    onChange(second ? { ...control, alternate: { ...second, ...look } } : { ...control, ...look });
+  const setTwoStates = (on: boolean) => {
+    setEditSecond(on);
+    // El LED indica el estado, si no se usa para otra cosa
+    const [from, to]: Led["type"][] = on ? ["pressed", "alternate"] : ["alternate", "pressed"];
+    onChange({
+      ...control,
+      alternate: on ? { label: "", icon: "", press: [] } : null,
+      led: led.type === from ? newLed(to) : led,
+    });
+  };
   const setWheel = (type: Wheel["type"]) =>
     onChange({ ...control, wheel: type === "steps" ? { type, up: [], down: [] } : { type } });
 
@@ -47,19 +75,58 @@ export function ControlEditor({
     <section className="editor" aria-label={title}>
       <div className="row">
         <h2 className="grow">{title}</h2>
+        {onCopy && (
+          <IconButton icon={Copy} label={t.editor.copy} shortcut="Ctrl+C" onClick={onCopy} />
+        )}
+        {onPaste && (
+          <IconButton
+            icon={ClipboardPaste}
+            label={t.editor.paste}
+            shortcut="Ctrl+V"
+            onClick={onPaste}
+          />
+        )}
         {JSON.stringify(control) !== JSON.stringify(EMPTY_CONTROL) && (
           <ConfirmButton label={t.editor.clear} onConfirm={() => onChange(EMPTY_CONTROL)} />
         )}
       </div>
 
-      {!isGesture && (
-        <IconPicker icon={control.icon} onChange={(icon) => onChange({ ...control, icon })}>
-          <label className="field grow">
-            {t.editor.label}
+      {kind === "button" && (
+        <div className="stack">
+          <label className="setting">
+            {t.editor.twoStates}
             <input
-              value={control.label}
+              type="checkbox"
+              checked={!!alternate}
+              onChange={(event) => setTwoStates(event.target.checked)}
+            />
+          </label>
+          {alternate && (
+            <>
+              <Segmented
+                label={t.editor.state}
+                value={second ? "2" : "1"}
+                onChange={(state) => setEditSecond(state === "2")}
+                options={(["1", "2"] as const).map((id) => ({
+                  id,
+                  name: `${t.editor.state} ${id}`,
+                }))}
+              />
+              <p className="muted">{t.editor.twoStatesHelp}</p>
+            </>
+          )}
+        </div>
+      )}
+
+      {!isGesture && (
+        <IconPicker icon={(second ?? control).icon} onChange={(icon) => setLook({ icon })}>
+          <label className="field grow">
+            {second ? t.editor.alternateLabel : t.editor.label}
+            <input
+              value={(second ?? control).label}
+              placeholder={second ? control.label || t.editor.sameLabel : undefined}
               maxLength={40}
-              onChange={(event) => onChange({ ...control, label: event.target.value })}
+              onChange={(event) => setLook({ label: event.target.value })}
             />
           </label>
         </IconPicker>
@@ -99,7 +166,7 @@ export function ControlEditor({
         </>
       ) : (
         <>
-          {kind === "button" && (
+          {kind === "button" && !second && (
             <Segmented<Trigger>
               label={t.editor.trigger}
               value={trigger}
@@ -116,12 +183,14 @@ export function ControlEditor({
             />
           )}
           <ActionList
-            key={trigger}
-            title={isGesture ? t.editor.onGesture : TITLES[trigger]}
+            key={second ? "alternate" : trigger}
+            title={
+              second ? t.editor.onPressAlternate : isGesture ? t.editor.onGesture : TITLES[trigger]
+            }
             actions={actions}
-            onChange={(actions) => onChange({ ...control, [trigger]: actions })}
+            onChange={setActions}
           />
-          {trigger === "double" && actions.length > 0 && (
+          {!second && trigger === "double" && actions.length > 0 && (
             <p className="muted">{t.editor.delayed}</p>
           )}
           {actions.length > 0 && (
@@ -142,11 +211,13 @@ export function ControlEditor({
                     onChange({ ...control, led: newLed(event.target.value as Led["type"]) })
                   }
                 >
-                  {Object.entries(t.led).map(([type, name]) => (
-                    <option key={type} value={type}>
-                      {name}
-                    </option>
-                  ))}
+                  {Object.entries(t.led)
+                    .filter(([type]) => alternate || type !== "alternate")
+                    .map(([type, name]) => (
+                      <option key={type} value={type}>
+                        {name}
+                      </option>
+                    ))}
                 </select>
               </label>
               {led.type === "obsScene" && (

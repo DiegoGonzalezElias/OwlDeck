@@ -3,7 +3,9 @@ import {
   Hand,
   LayoutGrid,
   MousePointerClick,
+  Redo2,
   Settings,
+  Undo2,
   Video,
   X,
   type LucideIcon,
@@ -22,6 +24,7 @@ import logo from "./assets/logo.svg";
 import { ControlEditor } from "./components/ControlEditor";
 import { DeckView } from "./components/DeckView";
 import { GesturesView } from "./components/GesturesView";
+import { IconButton } from "./components/IconButton";
 import { ProfileBar, ProfileEditor } from "./components/ProfileBar";
 import { SettingsView } from "./components/SettingsView";
 import { SetupView } from "./components/SetupView";
@@ -29,14 +32,17 @@ import {
   EMPTY_CONTROL,
   findPage,
   findProfile,
+  moveControl,
   updateControl,
   updateProfile,
+  type Control,
   type GestureSettings,
 } from "./config";
 import { DeckContext } from "./DeckContext";
 import { useGestures } from "./gestures/useGestures";
 import { t } from "./i18n";
 import { useConfig } from "./useConfig";
+import { useShortcuts } from "./useShortcuts";
 import { useDevice } from "./useDevice";
 import { useTheme } from "./useTheme";
 
@@ -82,8 +88,13 @@ function Main({ initial }: { initial: AppState }) {
   const showError = useCallback((error: unknown) => setNotice(String(error)), []);
   const { status, pressed, wheel } = useDevice(initial.status);
   const [live, setLive] = useState(initial.live);
-  const { config, update, move } = useConfig(initial.config, showError);
   const { position } = live;
+  const { config, update, move, undo, redo, canUndo, canRedo } = useConfig(
+    initial.config,
+    position,
+    showError,
+  );
+  const [clipboard, setClipboard] = useState<{ kind: string; control: Control } | null>(null);
   const gestureSettings = config.settings.gestures;
   const setGestures = useCallback(
     (change: Partial<GestureSettings>) =>
@@ -134,6 +145,42 @@ function Main({ initial }: { initial: AppState }) {
     const [kind, index] = key.split(":");
     return kind === "wheel" ? t.deck.wheel : `${t.deck.button} ${Number(index) + 1}`;
   };
+
+  const control = selected && selected !== PROFILE ? selected : null;
+  const kind = control?.split(":")[0];
+  const copy =
+    control && kind
+      ? () => setClipboard({ kind, control: page.controls[control] ?? EMPTY_CONTROL })
+      : undefined;
+  const paste =
+    control && clipboard?.kind === kind
+      ? () => update((config) => updateControl(config, position, control, clipboard!.control))
+      : undefined;
+  const editing = view === "deck" || view === "gestures";
+  useShortcuts({
+    undo: editing ? undo : undefined,
+    redo: editing ? redo : undefined,
+    copy: view === "deck" ? copy : undefined,
+    paste: view === "deck" ? paste : undefined,
+  });
+  const historyButtons = (
+    <span>
+      <IconButton
+        icon={Undo2}
+        label={t.undo}
+        shortcut="Ctrl+Z"
+        disabled={!canUndo}
+        onClick={undo}
+      />
+      <IconButton
+        icon={Redo2}
+        label={t.redo}
+        shortcut="Ctrl+Y"
+        disabled={!canRedo}
+        onClick={redo}
+      />
+    </span>
+  );
 
   const context = {
     profiles: config.profiles,
@@ -204,20 +251,28 @@ function Main({ initial }: { initial: AppState }) {
                 onMove={move}
                 editing={selected === PROFILE}
                 onEdit={() => setSelected(selected === PROFILE ? null : PROFILE)}
-              />
+              >
+                {historyButtons}
+              </ProfileBar>
               <DeckView
                 buttons={controls.buttons}
                 wheels={controls.wheels}
                 page={page}
                 leds={live.leds}
+                alternated={live.alternated}
                 pressed={pressed}
                 wheel={wheel}
                 selected={selected}
                 onSelect={setSelected}
+                onDrop={(from, to, copy) => {
+                  update((config) => moveControl(config, position, from, to, copy));
+                  setSelected(to);
+                }}
               />
               {status.state !== "connected" && (
                 <p className="muted hint">{t.statusHelp[status.state]}</p>
               )}
+              <p className="muted hint">{t.deck.dragHelp}</p>
             </main>
             <aside>
               {selected === PROFILE ? (
@@ -237,6 +292,8 @@ function Main({ initial }: { initial: AppState }) {
                   onChange={(control) =>
                     update((config) => updateControl(config, position, selected, control))
                   }
+                  onCopy={copy}
+                  onPaste={paste}
                 />
               ) : (
                 <div className="empty">
@@ -270,7 +327,9 @@ function Main({ initial }: { initial: AppState }) {
                 });
               })
             }
-          />
+          >
+            {historyButtons}
+          </GesturesView>
         )}
 
         {view === "setup" && (

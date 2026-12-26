@@ -10,6 +10,7 @@ mod http;
 mod import;
 mod integrations;
 mod keyboard;
+mod log;
 mod monitor;
 mod obs;
 mod plugins;
@@ -24,11 +25,12 @@ use std::{
         Arc, Mutex,
         mpsc::{Sender, channel},
     },
+    time::{Duration, Instant},
 };
 
 use serde::Serialize;
 use tauri::{
-    AppHandle, Emitter, Manager, State, WindowEvent, Wry,
+    AppHandle, Emitter, Manager, RunEvent, State, WindowEvent, Wry,
     ipc::{Channel, InvokeResponseBody},
     menu::{MenuBuilder, MenuItem, MenuItemBuilder},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -60,8 +62,48 @@ const BOARD_CAMERA: HostMessage = HostMessage::SetCamera {
     quality: 30,
 };
 
+const VIDEO_LOG: Duration = Duration::from_secs(60);
+/// Sin imágenes durante este tiempo, se considera que se apagó.
+const VIDEO_PAUSE: Duration = Duration::from_secs(5);
+
 /// Quién recibe las imágenes de la placa, si su cámara está encendida.
 type BoardVideo = Arc<Mutex<Option<Channel<InvokeResponseBody>>>>;
+
+/// Apunta cada minuto que el vídeo sigue llegando: si el equipo se cae, se sabe cuándo.
+#[derive(Default)]
+struct VideoLog {
+    images: u32,
+    /// Cuándo empezó la cuenta y cuándo llegó la última imagen.
+    times: Option<(Instant, Instant)>,
+}
+
+impl VideoLog {
+    fn count(&mut self) {
+        let now = Instant::now();
+        let since = match self.times {
+            Some((since, last)) if now - last < VIDEO_PAUSE => since,
+            _ => {
+                log::write("Vídeo de la placa: empieza");
+                self.images = 0;
+                now
+            }
+        };
+        self.times = Some((since, now));
+        self.images += 1;
+        let elapsed = now - since;
+        if elapsed >= VIDEO_LOG {
+            log::write(&format!(
+                "Vídeo de la placa: {} imágenes en {} s",
+                self.images,
+                elapsed.as_secs()
+            ));
+            *self = Self {
+                images: 0,
+                times: Some((now, now)),
+            };
+        }
+    }
+}
 
 struct Deck {
     board_video: BoardVideo,
@@ -183,6 +225,7 @@ fn usb_ports() -> Vec<UsbPort> {
 #[tauri::command(async)]
 fn install_firmware(core: State<Deck>, port: String, progress: Channel<u8>) -> Result<(), String> {
     let mut last = None;
+    log::write(&format!("Instalando el firmware en {port}"));
     core.device.set_paused(true);
     let result = flasher::install(&port, |percent| {
         if last.replace(percent) != Some(percent) {
@@ -190,6 +233,10 @@ fn install_firmware(core: State<Deck>, port: String, progress: Channel<u8>) -> R
         }
     });
     core.device.set_paused(false);
+    log::write(&match &result {
+        Ok(()) => "Firmware instalado".into(),
+        Err(error) => format!("Firmware: {error}"),
+    });
     result
 }
 
@@ -281,6 +328,29 @@ fn export_profile(app: AppHandle, core: State<Deck>, id: String) -> Result<bool,
         return Ok(false);
     };
     fs::write(path, import::export(profile)).map_err(|error| error.to_string())?;
+    Ok(true)
+}
+
+/// Error de la interfaz.
+#[tauri::command]
+fn log_error(text: String) {
+    let text: String = text.chars().take(2000).collect();
+    log::write(&format!("Interfaz: {text}"));
+}
+
+/// Devuelve `false` si se cancela.
+#[tauri::command(async)]
+fn export_log(app: AppHandle) -> Result<bool, String> {
+    let chosen = app
+        .dialog()
+        .file()
+        .set_file_name("owldeck.log")
+        .add_filter("Registro", &["log", "txt"])
+        .blocking_save_file();
+    let Some(path) = chosen.and_then(|path| path.into_path().ok()) else {
+        return Ok(false);
+    };
+    fs::write(path, log::read()).map_err(|error| error.to_string())?;
     Ok(true)
 }
 
@@ -383,9 +453,13 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         Some(folder) => PathBuf::from(folder),
         None => app.path().app_config_dir()?,
     };
+    log::start(&folder.join("registro"));
     let config_path = folder.join("config.json");
     let state_path = folder.join("perfil.txt");
     let (config, warning) = Config::load(&config_path);
+    if let Some(warning) = &warning {
+        log::write(warning);
+    }
     let last_profile = fs::read_to_string(&state_path).ok();
 
     let (engine, messages) = channel();
@@ -395,9 +469,11 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         let app = app.clone();
         let board_video = board_video.clone();
         let engine = engine.clone();
+        let video = Mutex::new(VideoLog::default());
         move |event| {
             let _ = match event {
                 Event::Status(status) => {
+                    log::write(&format!("Placa: {status:?}"));
                     let _ = engine.send(Message::Status(status.clone()));
                     // Al reconectar, la placa empieza con la cámara apagada
                     if matches!(status, Status::Connected { .. })
@@ -412,9 +488,15 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
                     let _ = engine.send(Message::Input(input));
                     app.emit("device-input", input)
                 }
-                Event::Error(text) => app.emit("device-error", text),
+                Event::Error(text) => {
+                    log::write(&format!("Placa: {text}"));
+                    app.emit("device-error", text)
+                }
                 Event::Image(jpeg) => match &*board_video.lock().unwrap() {
-                    Some(images) => images.send(InvokeResponseBody::Raw(jpeg)),
+                    Some(images) => {
+                        video.lock().unwrap().count();
+                        images.send(InvokeResponseBody::Raw(jpeg))
+                    }
                     None => Ok(()),
                 },
             };
@@ -428,6 +510,7 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
                 let _ = engine.send(Message::Obs(state));
             }
             obs::Event::Error(error) => {
+                log::write(&format!("OBS: {error}"));
                 let _ = app.emit("action-error", error);
             }
         }
@@ -456,7 +539,7 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let monitor = Monitor::start(engine.clone());
 
     let tray_camera = create_tray(app)
-        .inspect_err(|error| eprintln!("Sin icono en la bandeja: {error}"))
+        .inspect_err(|error| log::write(&format!("Sin icono en la bandeja: {error}")))
         .ok();
     let has_tray = tray_camera.is_some();
     app.manage(Deck {
@@ -525,8 +608,15 @@ pub fn run() {
             export_profile,
             read_profile,
             choose_file,
+            log_error,
+            export_log,
             simulate_input
         ])
-        .run(tauri::generate_context!())
-        .expect("no se pudo iniciar OwlDeck");
+        .build(tauri::generate_context!())
+        .expect("no se pudo iniciar OwlDeck")
+        .run(|_, event| {
+            if let RunEvent::Exit = event {
+                log::closed();
+            }
+        });
 }

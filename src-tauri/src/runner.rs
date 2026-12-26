@@ -17,6 +17,7 @@ use crate::{
     device::{Device, Status},
     engine::{Core, Destination, Effect, External, Position},
     integrations::Integrations,
+    log,
     obs::{self, Obs},
     protocol::{HostMessage, Input},
 };
@@ -43,6 +44,8 @@ pub enum Message {
 pub struct Snapshot {
     position: Position,
     leds: Vec<bool>,
+    /// Botones de la página en su segundo estado.
+    alternated: Vec<String>,
     external: External,
 }
 
@@ -116,7 +119,10 @@ impl Runner {
                 Err(RecvTimeoutError::Disconnected) => return,
             };
             for effect in effects {
-                changed |= matches!(effect, Effect::SetLed { .. } | Effect::Moved);
+                changed |= matches!(
+                    effect,
+                    Effect::SetLed { .. } | Effect::Moved | Effect::Alternated
+                );
                 self.apply(effect);
             }
             if changed {
@@ -152,6 +158,7 @@ impl Runner {
         Snapshot {
             position: self.core.position().clone(),
             leds: self.core.leds(),
+            alternated: self.core.alternated(),
             external: self.core.external().clone(),
         }
     }
@@ -170,6 +177,7 @@ impl Runner {
                 };
                 thread::spawn(move || {
                     if let Err(error) = actions::run(&list, &context) {
+                        log::write(&format!("Acción: {error}"));
                         let _ = app.emit("action-error", error);
                     }
                 });
@@ -177,12 +185,14 @@ impl Runner {
             Effect::Moved => {
                 self.report(write_atomic(&self.state_path, self.core.manual_profile()));
             }
+            Effect::Alternated => {}
             Effect::Warn(text) => self.report(Err(text)),
         }
     }
 
     fn report(&self, result: Result<(), String>) {
         if let Err(error) = result {
+            log::write(&format!("Acción: {error}"));
             let _ = self.app.emit("action-error", error);
         }
     }

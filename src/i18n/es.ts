@@ -4,6 +4,8 @@ export const es = {
   version: "Versión",
   simulated: "placa simulada",
   close: "Cerrar",
+  undo: "Deshacer",
+  redo: "Rehacer",
   cancel: "Cancelar",
   status: {
     searching: "Buscando la placa…",
@@ -22,6 +24,7 @@ export const es = {
     wheel: "Rueda",
     empty: "Sin asignar",
     choose: "Elige una tecla o la rueda para configurarla.",
+    dragHelp: "Arrastra una tecla sobre otra para cambiarlas de sitio. Con Ctrl, se copia.",
   },
   editor: {
     label: "Nombre",
@@ -46,11 +49,21 @@ export const es = {
     testing: "En 2 segundos…",
     testHelp: "Espera 2 segundos para que cambies de ventana.",
     clear: "Vaciar",
+    copy: "Copiar",
+    paste: "Pegar",
+    twoStates: "Alternar entre dos estados",
+    twoStatesHelp:
+      "Cada pulsación ejecuta un estado y pasa al otro. Al abrir OwlDeck empieza en el primero.",
+    state: "Estado",
+    alternateLabel: "Nombre en el estado 2",
+    sameLabel: "Igual que en el estado 1",
+    onPressAlternate: "Al pulsar en el estado 2",
   },
   led: {
     pressed: "Al pulsar",
     on: "Siempre encendido",
     off: "Siempre apagado",
+    alternate: "En el estado 2",
     microphoneMuted: "Micrófono silenciado",
     obsScene: "OBS: escena activa",
     obsRecording: "OBS: grabando",
@@ -277,6 +290,11 @@ export const es = {
     export: "Exportar el perfil actual…",
     import: "Importar un perfil…",
     exported: "Perfil exportado",
+    diagnostics: "Diagnóstico",
+    diagnosticsHelp:
+      "El registro guarda cuándo se conecta la placa y los errores. No incluye lo que escribes ni imágenes. Revísalo antes de compartirlo: puede tener nombres de archivos.",
+    exportLog: "Guardar el registro…",
+    logExported: "Registro guardado",
     importHelp: "Acepta perfiles de OwlDeck y diseños de ESP32 Lab.",
   },
   import: {

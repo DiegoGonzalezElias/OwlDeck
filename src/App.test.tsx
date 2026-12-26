@@ -1,6 +1,14 @@
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { AppState, DeviceStatus, Live } from "./api";
 import App from "./App";
@@ -73,6 +81,7 @@ const CONFIG: Config = {
 const LIVE: Live = {
   position: { profile: "general", page: "principal" },
   leds: [false, false, false, false],
+  alternated: [],
   external: {
     microphoneMuted: false,
     obs: {
@@ -222,6 +231,87 @@ test("se puede eliminar la página abierta si hay más, confirmándolo", async (
   expect(calls.find((c) => c.command === "go_to")?.args.page).toBe("principal");
   // La última no se puede eliminar
   expect(screen.queryByRole("button", { name: t.profiles.removePage })).toBeNull();
+});
+
+/** Lo que hay en cada botón de la página abierta, según lo último guardado. */
+const labels = (config?: Config) =>
+  [0, 1, 2].map((i) => config?.profiles[0].pages[0].controls[`button:${i}`]?.label ?? "");
+
+test("copiar, pegar, deshacer y rehacer con el teclado", async () => {
+  const { saved } = mockCore();
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /Play/ }));
+  fireEvent.keyDown(document.body, { key: "c", ctrlKey: true });
+  fireEvent.click(screen.getByRole("button", { name: /^3/ }));
+  fireEvent.keyDown(document.body, { key: "v", ctrlKey: true });
+  await waitFor(() => expect(labels(saved())).toEqual(["Play", "", "Play"]));
+  // En un campo de texto, Ctrl+Z es el del campo
+  fireEvent.keyDown(screen.getByLabelText(t.editor.label), { key: "z", ctrlKey: true });
+  expect(screen.getAllByRole("button", { name: /Play/ })).toHaveLength(2);
+  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+  await waitFor(() => expect(labels(saved())).toEqual(["Play", "", ""]));
+  fireEvent.keyDown(document.body, { key: "Z", ctrlKey: true, shiftKey: true });
+  await waitFor(() => expect(labels(saved())).toEqual(["Play", "", "Play"]));
+});
+
+test("lo que se escribe seguido se deshace junto; lo demás, de uno en uno", async () => {
+  const { saved } = mockCore();
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /Play/ }));
+  fireEvent.keyDown(document.body, { key: "c", ctrlKey: true });
+  for (const name of [/^2/, /^3/]) {
+    fireEvent.click(screen.getByRole("button", { name }));
+    fireEvent.keyDown(document.body, { key: "v", ctrlKey: true });
+  }
+  const label = screen.getByLabelText<HTMLInputElement>(t.editor.label);
+  label.focus();
+  for (const value of ["a", "ab", "abc"]) fireEvent.change(label, { target: { value } });
+  await waitFor(() => expect(labels(saved())).toEqual(["Play", "Play", "abc"]));
+  const undo = () => fireEvent.click(screen.getByRole("button", { name: t.undo }));
+  undo();
+  await waitFor(() => expect(labels(saved())).toEqual(["Play", "Play", "Play"]));
+  undo();
+  await waitFor(() => expect(labels(saved())).toEqual(["Play", "Play", ""]));
+});
+
+test("arrastrar una tecla la cambia de sitio, y con Ctrl la copia", async () => {
+  const { saved } = mockCore();
+  render(<App />);
+  const dataTransfer = { setData: () => {} };
+  const drag = (to: RegExp, ctrlKey: boolean) => {
+    fireEvent.dragStart(screen.getAllByRole("button", { name: /Play/ })[0], { dataTransfer });
+    const target = screen.getByRole("button", { name: to });
+    fireEvent.dragOver(target, { dataTransfer });
+    const drop = createEvent.drop(target, { dataTransfer });
+    Object.defineProperty(drop, "ctrlKey", { value: ctrlKey });
+    fireEvent(target, drop);
+  };
+  await screen.findByRole("status");
+  drag(/^2/, false);
+  await waitFor(() => expect(labels(saved())).toEqual(["", "Play", ""]));
+  drag(/^3/, true);
+  await waitFor(() => expect(labels(saved())).toEqual(["", "Play", "Play"]));
+});
+
+test("un botón con dos estados enseña el que está activo", async () => {
+  const { saved } = mockCore();
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /Play/ }));
+  fireEvent.click(screen.getByLabelText(t.editor.twoStates));
+  fireEvent.change(screen.getByLabelText(t.editor.alternateLabel), { target: { value: "Pausa" } });
+  fireEvent.click(screen.getByLabelText(`${t.editor.onPressAlternate}: ${t.actions.add}`));
+  fireEvent.click(screen.getByRole("button", { name: t.actions.types.toggleMicrophone }));
+  await waitFor(() =>
+    expect(saved()?.profiles[0].pages[0].controls["button:0"]).toMatchObject({
+      label: "Play",
+      press: [{ type: "media", key: "next" }],
+      led: { type: "alternate" },
+      alternate: { label: "Pausa", icon: "", press: [{ type: "toggleMicrophone" }] },
+    }),
+  );
+  expect(screen.queryByRole("button", { name: /^1.*Pausa/ })).toBeNull();
+  await act(() => emit("live", { ...LIVE, alternated: ["button:0"] }));
+  expect(screen.getByRole("button", { name: /^1.*Pausa/ })).toBeTruthy();
 });
 
 test("el LED de la pantalla sigue al de la placa", async () => {

@@ -29,7 +29,7 @@ impl Credentials {
             Ok(password) => password,
             Err(Error::NoEntry) => String::new(),
             Err(error) => {
-                eprintln!("No se pudo leer la contraseña de {name}: {error}");
+                crate::log::write(&format!("No se pudo leer la contraseña de {name}: {error}"));
                 String::new()
             }
         }

@@ -185,6 +185,14 @@ con movimientos simulados.
 - [ ] Caja imprimible en 3D: hay que medir el montaje final.
 - [ ] Probar todo en Ubuntu, con X11 y con Wayland.
 
+### Mejoras tras la fase 6
+
+- [x] Mover teclas arrastrándolas, copiar y pegar, deshacer y rehacer.
+- [x] Teclas con dos estados.
+- [x] Registro de errores, que se guarda desde Ajustes → Diagnóstico.
+- [ ] Interfaz en inglés.
+- [ ] Copia de seguridad de toda la configuración.
+
 ### Ideas para después
 
 Conexión inalámbrica (WiFi o BLE), pantalla OLED/TFT, encoder rotatorio, varios decks a la vez, versión para ESP32-S3 (USB nativo) y macOS.

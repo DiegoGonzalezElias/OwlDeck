@@ -1,6 +1,6 @@
-import { Download, Layers, Palette, Power, Upload } from "lucide-react";
+import { Download, Layers, LifeBuoy, Palette, Power, Upload } from "lucide-react";
 import { useState } from "react";
-import { exportProfile, readProfile, setAutostart, type ImportedProfile } from "../api";
+import { exportLog, exportProfile, readProfile, setAutostart, type ImportedProfile } from "../api";
 import { allActions, withNewIds, type Config, type Profile, type Settings } from "../config";
 import { describe } from "../describe";
 import { t } from "../i18n";
@@ -137,6 +137,23 @@ export function SettingsView({
           </button>
           <button type="button" onClick={() => attempt(readProfile().then(setImported))}>
             <Download size={16} /> {t.settings.import}
+          </button>
+        </div>
+      </Section>
+
+      <Section
+        icon={<LifeBuoy size={18} />}
+        title={t.settings.diagnostics}
+        help={t.settings.diagnosticsHelp}
+      >
+        <div className="row">
+          <button
+            type="button"
+            onClick={() =>
+              attempt(exportLog().then((done) => done && onNotice(t.settings.logExported)))
+            }
+          >
+            <Download size={16} /> {t.settings.exportLog}
           </button>
         </div>
       </Section>

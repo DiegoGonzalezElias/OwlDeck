@@ -35,6 +35,7 @@ export type Led =
   | { type: "pressed" }
   | { type: "on" }
   | { type: "off" }
+  | { type: "alternate" }
   | { type: "microphoneMuted" }
   | { type: "obsScene"; name: string }
   | { type: "obsRecording" }
@@ -52,6 +53,15 @@ export interface Control {
   long: Action[];
   led: Led;
   wheel: Wheel;
+  /** Segundo estado de un botón: cada pulsación simple pasa de uno a otro. */
+  alternate: Alternate | null;
+}
+
+/** Si el nombre o el icono están vacíos, son los del primer estado. */
+export interface Alternate {
+  label: string;
+  icon: string;
+  press: Action[];
 }
 
 export interface Page {
@@ -131,6 +141,7 @@ export const EMPTY_CONTROL: Control = {
   long: [],
   led: { type: "pressed" },
   wheel: { type: "none" },
+  alternate: null,
 };
 
 export function newAction(type: Action["type"]): Action {
@@ -215,6 +226,21 @@ export function updateControl(
   };
 }
 
+/** Cambia de sitio dos controles de la página o, con `copy`, copia el primero en el segundo. */
+export function moveControl(
+  config: Config,
+  position: Position,
+  from: string,
+  to: string,
+  copy: boolean,
+): Config {
+  const { controls } = findPage(config, position);
+  const source = controls[from] ?? EMPTY_CONTROL;
+  const target = controls[to] ?? EMPTY_CONTROL;
+  const next = updateControl(config, position, to, source);
+  return copy ? next : updateControl(next, position, from, target);
+}
+
 /** Todas las acciones de un perfil, para revisarlo antes de importarlo. */
 export function allActions(profile: Profile): Action[] {
   return [...profile.pages.map((page) => page.controls), profile.gestures]
@@ -223,6 +249,7 @@ export function allActions(profile: Profile): Action[] {
       ...control.press,
       ...control.double,
       ...control.long,
+      ...(control.alternate?.press ?? []),
       ...(control.wheel.type === "steps" ? [...control.wheel.up, ...control.wheel.down] : []),
     ]);
 }
@@ -243,6 +270,10 @@ export function withNewIds(profile: Profile): Profile {
           press: remap(control.press),
           double: remap(control.double),
           long: remap(control.long),
+          alternate: control.alternate && {
+            ...control.alternate,
+            press: remap(control.alternate.press),
+          },
           wheel:
             control.wheel.type === "steps"
               ? {

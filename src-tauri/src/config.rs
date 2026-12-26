@@ -140,6 +140,17 @@ pub struct Control {
     pub long: Vec<Action>,
     pub led: Led,
     pub wheel: Wheel,
+    /// Segundo estado de un botón: cada pulsación simple pasa de uno a otro.
+    pub alternate: Option<Alternate>,
+}
+
+/// Lo que cambia en el segundo estado. El nombre y el icono, si están vacíos, son los del primero.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Alternate {
+    pub label: String,
+    pub icon: String,
+    pub press: Vec<Action>,
 }
 
 /// Qué indica el LED de un botón.
@@ -151,6 +162,8 @@ pub enum Led {
     Pressed,
     On,
     Off,
+    /// Encendido en el segundo estado.
+    Alternate,
     /// Encendido con el micrófono silenciado.
     MicrophoneMuted,
     ObsScene {

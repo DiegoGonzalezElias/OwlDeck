@@ -1,5 +1,5 @@
 import { Camera, CameraOff, Hand, ShieldCheck, SlidersHorizontal } from "lucide-react";
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { EMPTY_CONTROL, type Control, type CustomGesture, type GestureSettings } from "../config";
 import { describe } from "../describe";
 import { useDeck } from "../DeckContext";
@@ -23,6 +23,7 @@ export function GesturesView({
   onSettings,
   onControl,
   onCustoms,
+  children,
 }: {
   settings: GestureSettings;
   status: GestureStatus;
@@ -31,6 +32,7 @@ export function GesturesView({
   onSettings: (settings: GestureSettings) => void;
   onControl: (id: string, control: Control) => void;
   onCustoms: (customs: CustomGesture[]) => void;
+  children: ReactNode;
 }) {
   const { profile, profiles, customGestures } = useDeck();
   const gestureName = (id: string) =>
@@ -62,7 +64,10 @@ export function GesturesView({
   return (
     <div className="workspace">
       <main>
-        <h1>{t.gestures.heading}</h1>
+        <div className="row">
+          <h1 className="grow">{t.gestures.heading}</h1>
+          {children}
+        </div>
 
         <section className="card camera-card">
           <div className="viewfinder">

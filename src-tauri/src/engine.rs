@@ -37,6 +37,8 @@ pub enum Effect {
     SetVolume(f32),
     /// Ha cambiado el perfil o la página.
     Moved,
+    /// Un botón ha pasado a su otro estado.
+    Alternated,
     Warn(String),
 }
 
@@ -74,6 +76,8 @@ enum Phase {
 
 /// Una pulsación en curso. Guarda el control: la página puede cambiar antes de soltarlo.
 struct Pressing {
+    /// Página y botón.
+    key: (String, String),
     control: Control,
     phase: Phase,
 }
@@ -89,6 +93,8 @@ pub struct Core {
     /// Esperando un gesto: se avisa con todos los LEDs.
     armed: bool,
     pressing: HashMap<String, Pressing>,
+    /// Botones en su segundo estado: página y botón.
+    alternated: HashSet<(String, String)>,
     buttons: Vec<bool>,
     /// Lo último enviado a la placa; `None` si no se sabe.
     leds: Vec<Option<bool>>,
@@ -110,6 +116,7 @@ impl Core {
             external: External::default(),
             armed: false,
             pressing: HashMap::new(),
+            alternated: HashSet::new(),
             buttons: vec![],
             leds: vec![],
             wheels: HashMap::new(),
@@ -137,6 +144,15 @@ impl Core {
 
     pub fn set_config(&mut self, config: Config) -> Vec<Effect> {
         self.config = config;
+        let pages: Vec<_> = self.config.profiles.iter().flat_map(|p| &p.pages).collect();
+        self.alternated.retain(|(page, control)| {
+            pages.iter().any(|p| {
+                p.id == *page
+                    && p.controls
+                        .get(control)
+                        .is_some_and(|control| control.alternate.is_some())
+            })
+        });
         let before = self.position.clone();
         self.fix_position();
         let mut effects = self.refresh_leds();
@@ -153,6 +169,17 @@ impl Core {
     /// Estado de los LEDs; vacío sin placa.
     pub fn leds(&self) -> Vec<bool> {
         self.leds.iter().map(|led| *led == Some(true)).collect()
+    }
+
+    /// Botones de la página actual que están en su segundo estado.
+    pub fn alternated(&self) -> Vec<String> {
+        let current = self.alternated.iter();
+        let mut keys: Vec<_> = current
+            .filter(|(page, _)| *page == self.position.page)
+            .map(|(_, control)| control.clone())
+            .collect();
+        keys.sort();
+        keys
     }
 
     /// Último perfil elegido a mano: el que se recuerda al cerrar.
@@ -322,6 +349,7 @@ impl Core {
 
     pub fn tick(&mut self, now: Instant) -> Vec<Effect> {
         let mut effects = vec![];
+        let mut simple = vec![];
         self.pressing.retain(|_, pressing| match pressing.phase {
             Phase::Down { long_at: Some(at) } if now >= at => {
                 effects.push(Effect::Run(pressing.control.long.clone()));
@@ -329,12 +357,31 @@ impl Core {
                 true
             }
             Phase::Waiting { until } if now >= until => {
-                effects.push(Effect::Run(pressing.control.press.clone()));
+                simple.push((pressing.key.clone(), pressing.control.clone()));
                 false
             }
             _ => true,
         });
         effects.retain(|effect| *effect != Effect::Run(vec![]));
+        for (key, control) in simple {
+            effects.extend(self.run_press(key, control));
+        }
+        effects
+    }
+
+    /// Pulsación simple: ejecuta sus acciones y, si tiene dos estados, pasa al otro.
+    fn run_press(&mut self, key: (String, String), control: Control) -> Vec<Effect> {
+        let mut effects = vec![];
+        if !control.press.is_empty() {
+            effects.push(Effect::Run(control.press));
+        }
+        if control.alternate.is_some() {
+            if !self.alternated.remove(&key) {
+                self.alternated.insert(key);
+            }
+            effects.push(Effect::Alternated);
+            effects.extend(self.refresh_leds());
+        }
         effects
     }
 
@@ -346,26 +393,35 @@ impl Core {
             return vec![Effect::Run(pressing.control.double.clone())];
         }
         let mut effects = self.tick(now); // una espera ya vencida cuenta como pulsación simple
-        let control = self.page().controls.get(id).cloned().unwrap_or_default();
+        let key = (self.position.page.clone(), id.to_string());
+        let mut control = self.page().controls.get(id).cloned().unwrap_or_default();
+        if let Some(alternate) = &control.alternate
+            && self.alternated.contains(&key)
+        {
+            control.press = alternate.press.clone();
+        }
         // Si combina con gestos, mantenerlo pulsado no debe hacer nada más
         let combines = self.combines(id);
         // Sin doble ni larga no hay nada que esperar: se ejecuta al pulsar
         let phase = if !combines && control.double.is_empty() && control.long.is_empty() {
-            if !control.press.is_empty() {
-                effects.push(Effect::Run(control.press.clone()));
-            }
+            effects.extend(self.run_press(key.clone(), control.clone()));
             Phase::Done
         } else {
             Phase::Down {
                 long_at: (!combines && !control.long.is_empty()).then(|| now + LONG_PRESS),
             }
         };
-        self.pressing.insert(id.into(), Pressing { control, phase });
+        let pressing = Pressing {
+            key,
+            control,
+            phase,
+        };
+        self.pressing.insert(id.into(), pressing);
         effects
     }
 
     fn release(&mut self, id: &str, now: Instant) -> Vec<Effect> {
-        let effects = self.tick(now);
+        let mut effects = self.tick(now);
         let Some(pressing) = self.pressing.get_mut(id) else {
             return effects;
         };
@@ -377,10 +433,10 @@ impl Core {
                 effects
             }
             Phase::Down { .. } => {
-                let press = std::mem::take(&mut pressing.control.press);
-                self.pressing.remove(id);
-                let run = (!press.is_empty()).then_some(Effect::Run(press));
-                effects.into_iter().chain(run).collect()
+                if let Some(Pressing { key, control, .. }) = self.pressing.remove(id) {
+                    effects.extend(self.run_press(key, control));
+                }
+                effects
             }
             Phase::Waiting { .. } => effects,
             Phase::Done => {
@@ -424,16 +480,18 @@ impl Core {
         let mut effects = vec![];
         for index in 0..self.leds.len() {
             let pressed = self.buttons.get(index).copied().unwrap_or(false);
+            let key = (self.position.page.clone(), format!("button:{index}"));
             let led = self
                 .page()
                 .controls
-                .get(&format!("button:{index}"))
+                .get(&key.1)
                 .map(|control| control.led.clone())
                 .unwrap_or_default();
             let on = match led {
                 Led::Pressed => pressed,
                 Led::On => true,
                 Led::Off => false,
+                Led::Alternate => self.alternated.contains(&key),
                 Led::MicrophoneMuted => self.external.microphone_muted == Some(true),
                 Led::ObsScene { name } => !name.is_empty() && self.external.obs.scene == name,
                 Led::ObsRecording => self.external.obs.recording,
@@ -493,6 +551,7 @@ fn repeat(steps: i32, up: Vec<Action>, down: Vec<Action>) -> Vec<Effect> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::Alternate;
 
     fn action(name: &str) -> Vec<Action> {
         vec![Action::Text { text: name.into() }]
@@ -592,6 +651,63 @@ mod tests {
         assert_eq!(core.input(button(true), t + ms(600)), run("simple"));
         core.input(button(false), t + ms(650));
         assert_eq!(core.tick(t + ms(950)), run("simple"));
+    }
+
+    /// Botón con dos estados y el LED que lo indica.
+    fn two_states() -> Control {
+        Control {
+            press: action("uno"),
+            led: Led::Alternate,
+            alternate: Some(Alternate {
+                press: action("dos"),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn alterna_entre_dos_estados() {
+        let mut core = core(two_states());
+        core.connected(1, 1);
+        let t = Instant::now();
+        let led = |on| Effect::SetLed { index: 0, on };
+        let effects = |name, on| [run(name), vec![Effect::Alternated, led(on)]].concat();
+        assert_eq!(core.input(button(true), t), effects("uno", true));
+        assert_eq!(core.alternated(), ["button:0"]);
+        assert_eq!(core.input(button(false), t), []);
+        assert_eq!(core.input(button(true), t), effects("dos", false));
+        assert!(core.alternated().is_empty());
+    }
+
+    #[test]
+    fn solo_alterna_la_pulsacion_simple() {
+        let mut core = core(Control {
+            double: action("doble"),
+            long: action("larga"),
+            ..two_states()
+        });
+        let t = Instant::now();
+        // Doble y larga: sigue en el primero
+        core.input(button(true), t);
+        core.input(button(false), t + ms(50));
+        core.input(button(true), t + ms(100));
+        core.input(button(false), t + ms(150));
+        core.input(button(true), t + ms(1000));
+        core.tick(t + ms(1600));
+        core.input(button(false), t + ms(1700));
+        assert!(core.alternated().is_empty());
+        // Simple: alterna al vencer la espera
+        core.input(button(true), t + ms(3000));
+        core.input(button(false), t + ms(3050));
+        assert_eq!(
+            core.tick(t + ms(3400)),
+            [run("uno"), vec![Effect::Alternated]].concat()
+        );
+        assert_eq!(core.alternated(), ["button:0"]);
+        // Si se le quita el segundo estado, se olvida
+        core.set_config(Config::default());
+        assert!(core.alternated().is_empty());
     }
 
     #[test]
